@@ -1,0 +1,27 @@
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+backend/venv/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+backend/.env
+
+# Django
+*.log
+db.sqlite3
+media/
+staticfiles/
+
+# Frontend
+node_modules/
+dist/
+
+# Editors
+.vscode/
+.idea/
+.env.txt
