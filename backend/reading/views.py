@@ -1,10 +1,12 @@
-
 from django.db import transaction
-from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
 
-from .models import ReadingSession
-from .serializers import ReadingSessionSerializer
+from rest_framework import status, viewsets
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import ReadingSession, ReadingGoal
+from .serializers import ReadingSessionSerializer, ReadingGoalSerializer
 
 
 class ReadingSessionViewSet(viewsets.ModelViewSet):
@@ -60,3 +62,38 @@ class ReadingSessionViewSet(viewsets.ModelViewSet):
         instance.delete()
 
         self.update_book_progress(book)
+
+
+
+class ReadingGoalView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        goal, created = ReadingGoal.objects.get_or_create(
+            user=request.user
+        )
+
+        serializer = ReadingGoalSerializer(goal)
+
+        return Response(serializer.data)
+
+    def put(self, request):
+        goal, created = ReadingGoal.objects.get_or_create(
+            user=request.user
+        )
+
+        serializer = ReadingGoalSerializer(
+            goal,
+            data=request.data
+        )
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+

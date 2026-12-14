@@ -2,6 +2,7 @@
 from rest_framework import serializers
 from .models import ReadingSession
 from books.models import Book
+from .models import ReadingGoal
 
 
 class ReadingSessionSerializer(serializers.ModelSerializer):
@@ -80,3 +81,25 @@ class ReadingSessionSerializer(serializers.ModelSerializer):
 
         return data
 
+
+
+
+class ReadingGoalSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ReadingGoal
+        fields = [
+            "id",
+            "daily_page_target",
+            "created_at",
+            "updated_at"
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate_daily_page_target(self, value):
+        if value < 1:
+            raise serializers.ValidationError(
+                "Daily page target must be at least 1."
+            )
+
+        return value

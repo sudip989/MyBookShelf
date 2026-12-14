@@ -1,5 +1,7 @@
+
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Book(models.Model):
@@ -15,7 +17,6 @@ class Book(models.Model):
         related_name="books"
     )
 
-    
     category = models.ForeignKey(
         "categories.Category",
         on_delete=models.SET_NULL,
@@ -23,7 +24,6 @@ class Book(models.Model):
         blank=True,
         related_name="books"
     )
-
 
     title = models.CharField(max_length=200)
     author = models.CharField(max_length=150)
@@ -44,12 +44,24 @@ class Book(models.Model):
     )
 
     description = models.TextField(blank=True)
+    cover_image = models.ImageField(
+        upload_to="book_covers/",
+        blank=True,
+        null=True
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "isbn"],
+                condition=~Q(isbn=""),
+                name="unique_isbn_per_user"
+            )
+        ]
 
     def __str__(self):
         return self.title
