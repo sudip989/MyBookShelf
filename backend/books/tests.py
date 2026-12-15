@@ -243,3 +243,64 @@ class BookCoverImageTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("cover_image", response.data)
+
+
+    def test_user_cannot_update_another_users_book(self):
+        create_response = self.client.post(
+            self.url,
+            {
+                "title": "Private Book",
+                "author": "Test Author",
+                "total_pages": 200,
+                "current_page": 0,
+                "status": "WANT_TO_READ",
+                "rating": 5
+            },
+            format="json"
+        )
+
+        book_id = create_response.data["id"]
+
+        another_user = User.objects.create_user(
+            username="updateuser",
+            email="update@example.com",
+            password="TestPassword123!"
+        )
+
+        self.client.force_authenticate(user=another_user)
+
+        response = self.client.patch(
+            f"{self.url}{book_id}/",
+            {"title": "Hacked Book"},
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_cannot_delete_another_users_book(self):
+        create_response = self.client.post(
+            self.url,
+            {
+                "title": "Private Book",
+                "author": "Test Author",
+                "total_pages": 200,
+                "current_page": 0,
+                "status": "WANT_TO_READ",
+                "rating": 5
+            },
+            format="json"
+        )
+
+        book_id = create_response.data["id"]
+
+        another_user = User.objects.create_user(
+            username="deleteuser",
+            email="delete@example.com",
+            password="TestPassword123!"
+        )
+
+        self.client.force_authenticate(user=another_user)
+
+        response = self.client.delete(f"{self.url}{book_id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

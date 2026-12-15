@@ -1,8 +1,8 @@
 
 from rest_framework import serializers
-from .models import ReadingSession
+
+from .models import ReadingSession, ReadingGoal
 from books.models import Book
-from .models import ReadingGoal
 
 
 class ReadingSessionSerializer(serializers.ModelSerializer):
@@ -35,53 +35,51 @@ class ReadingSessionSerializer(serializers.ModelSerializer):
 
         return fields
 
-    
     def validate(self, data):
         pages_read = data.get(
             "pages_read",
             getattr(self.instance, "pages_read", 0)
         )
 
-        duration = data.get(
+        duration_minutes = data.get(
             "duration_minutes",
             getattr(self.instance, "duration_minutes", 0)
         )
 
-        if pages_read <= 0:
-            raise serializers.ValidationError(
-                "Pages read must be greater than zero."
-            )
-
-        if duration <= 0:
-            raise serializers.ValidationError(
-                "Reading duration must be greater than zero."
-            )
-
         book = data.get(
             "book",
-            self.instance.book if self.instance else None
+            getattr(self.instance, "book", None)
         )
 
         if self.instance and book != self.instance.book:
-            raise serializers.ValidationError(
-                "Changing the book of an existing session is not allowed."
-            )
+            raise serializers.ValidationError({
+                "book": "You cannot change the book of an existing reading session."
+            })
+
+        if pages_read <= 0:
+            raise serializers.ValidationError({
+                "pages_read": "Pages read must be greater than zero."
+            })
+
+        if duration_minutes <= 0:
+            raise serializers.ValidationError({
+                "duration_minutes": "Duration must be greater than zero."
+            })
 
         if book:
-            previous_pages = (
-                self.instance.pages_read if self.instance else 0
+            remaining_pages = (
+                book.total_pages - book.current_page
             )
 
-            available_pages = book.total_pages - book.current_page + previous_pages
+            if self.instance:
+                remaining_pages += self.instance.pages_read
 
-            if pages_read > available_pages:
-                raise serializers.ValidationError(
-                    "Pages read cannot exceed the remaining pages of the book."
-                )
+            if pages_read > remaining_pages:
+                raise serializers.ValidationError({
+                    "pages_read": "Pages read cannot exceed the remaining pages of the book."
+                })
 
         return data
-
-
 
 
 class ReadingGoalSerializer(serializers.ModelSerializer):

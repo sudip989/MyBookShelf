@@ -1,53 +1,144 @@
 
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Plus, Search, BookOpen, Trash2, Eye } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  Plus,
+  Search,
+  BookOpen,
+  Trash2,
+  Eye,
+  Edit,
+  RefreshCw,
+  Library,
+  CheckCircle,
+} from "lucide-react";
+
 import api from "../services/api";
+import "./Books.css";
 
 function Books() {
+  const location = useLocation();
+
   const [books, setBooks] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadBooks = async () => {
+  // Fetch every page of books from the backend.
+  const loadBooks = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const response = await api.get("/books/");
-      const data = response.data;
+      let nextUrl = "/books/";
+      let allBooks = [];
 
-      setBooks(Array.isArray(data) ? data : data.results || []);
+      while (nextUrl) {
+        const response = await api.get(nextUrl);
+        const data = response.data;
+
+        if (Array.isArray(data)) {
+          allBooks = [...allBooks, ...data];
+          nextUrl = null;
+        } else {
+          allBooks = [...allBooks, ...(data.results || [])];
+          nextUrl = data.next;
+        }
+      }
+
+      setBooks(allBooks);
     } catch (err) {
+      console.error("Books loading error:", err);
+
       setError(
         err.response?.data?.detail ||
-        "Unable to load books. Please try again."
+          "Unable to load books. Please try again."
       );
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadBooks();
   }, []);
 
+  // Load books when the page opens or route changes.
+  useEffect(() => {
+    loadBooks();
+  }, [loadBooks, location.key]);
+
+  // Refresh when returning to the browser tab.
+  useEffect(() => {
+    const handleFocus = () => {
+      loadBooks();
+    };
+
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [loadBooks]);
+
+  // Delete a book.
   const deleteBook = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this book?")) {
-      return;
-    }
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this book?"
+    );
+
+    if (!confirmed) return;
 
     try {
       await api.delete(`/books/${id}/`);
-      setBooks((previous) => previous.filter((book) => book.id !== id));
+
+      setBooks((previous) =>
+        previous.filter((book) => book.id !== id)
+      );
     } catch (err) {
-      alert(err.response?.data?.detail || "Unable to delete this book.");
+      alert(
+        err.response?.data?.detail ||
+          "Unable to delete this book."
+      );
     }
   };
 
+  const statusLabel = {
+    WANT_TO_READ: "Want to Read",
+    READING: "Currently Reading",
+    COMPLETED: "Completed",
+  };
+
+  // Calculate reading progress.
+  const getProgress = (book) => {
+    const totalPages = Number(book.total_pages || 0);
+    const currentPage = Number(book.current_page || 0);
+
+    if (totalPages <= 0) return 0;
+
+    const percentage = (currentPage / totalPages) * 100;
+
+    return Math.min(100, Math.max(0, percentage));
+  };
+
+  // Determine the current book status consistently.
+  const getBookStatus = (book) => {
+    const totalPages = Number(book.total_pages || 0);
+    const currentPage = Number(book.current_page || 0);
+
+    if (
+      totalPages > 0 &&
+      currentPage >= totalPages
+    ) {
+      return "COMPLETED";
+    }
+
+    if (currentPage > 0) {
+      return "READING";
+    }
+
+    return book.status || "WANT_TO_READ";
+  };
+
+  // Search books.
   const filteredBooks = books.filter((book) => {
-    const query = search.toLowerCase();
+    const query = search.trim().toLowerCase();
 
     return (
       book.title?.toLowerCase().includes(query) ||
@@ -55,241 +146,257 @@ function Books() {
     );
   });
 
-  const statusLabel = {
-    WANT_TO_READ: "Want to Read",
-    READING: "Reading",
-    COMPLETED: "Completed",
-  };
+  // Count completed books using the same status logic as the cards.
+  const completedBooks = books.filter(
+    (book) => getBookStatus(book) === "COMPLETED"
+  ).length;
 
-  if (loading) {
-    return <p style={{ padding: "30px" }}>Loading your books...</p>;
+  if (loading && books.length === 0) {
+    return (
+      <div className="books-loading">
+        <RefreshCw className="loading-icon" size={30} />
+        <p>Loading your library...</p>
+      </div>
+    );
   }
 
   return (
-    <div style={styles.page}>
-      <div style={styles.header}>
+    <div className="books-page">
+      <div className="books-header">
         <div>
-          <h1 style={styles.heading}>My Books</h1>
-          <p style={styles.subtitle}>
-            Manage your personal book collection.
+          <h1>My Books</h1>
+          <p>
+            Manage and track your personal book collection.
           </p>
         </div>
 
-        <Link to="/books/add" style={styles.addButton}>
-          <Plus size={18} /> Add Book
+        <Link to="/books/add" className="books-add-button">
+          <Plus size={19} />
+          Add Book
         </Link>
       </div>
 
-      <div style={styles.searchBox}>
-        <Search size={19} color="#64748b" />
-        <input
-          type="text"
-          placeholder="Search by book title or author..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={styles.searchInput}
-        />
+      <div className="books-summary">
+        <div className="books-summary-icon">
+          <Library size={25} />
+        </div>
+
+        <div>
+          <h2>{books.length}</h2>
+          <p>Total Books in Your Library</p>
+        </div>
+
+        <div className="books-completed-summary">
+          <CheckCircle size={22} />
+          <div>
+            <h2>{completedBooks}</h2>
+            <p>Completed Books</p>
+          </div>
+        </div>
       </div>
 
-      {error && <p style={styles.error}>{error}</p>}
+      <div className="books-toolbar">
+        <div className="books-search">
+          <Search size={19} />
 
-      {filteredBooks.length === 0 ? (
-        <div style={styles.empty}>
-          <BookOpen size={42} color="#94a3b8" />
-          <h3>No books found</h3>
-          <p>Add a book to start building your library.</p>
-          <Link to="/books/add" style={styles.addButton}>
-            <Plus size={18} /> Add Your First Book
-          </Link>
+          <input
+            type="text"
+            placeholder="Search by title or author..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="clear-search"
+              aria-label="Clear search"
+            >
+              ×
+            </button>
+          )}
         </div>
-      ) : (
-        <div style={styles.grid}>
-          {filteredBooks.map((book) => (
-            <div key={book.id} style={styles.card}>
-              {book.cover_image ? (
-                <img
-                  src={book.cover_image}
-                  alt={book.title}
-                  style={styles.cover}
-                />
-              ) : (
-                <div style={styles.coverPlaceholder}>
-                  <BookOpen size={42} />
+
+        <span className="books-result-count">
+          Showing {filteredBooks.length} of {books.length} books
+        </span>
+
+        <button
+          type="button"
+          onClick={loadBooks}
+          className="books-refresh-button"
+          disabled={loading}
+        >
+          <RefreshCw
+            size={16}
+            className={loading ? "loading-icon" : ""}
+          />
+          Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="books-error">
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={loadBooks}
+            disabled={loading}
+          >
+            <RefreshCw size={16} />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!error && filteredBooks.length === 0 && (
+        <div className="books-empty">
+          <BookOpen size={48} />
+
+          <h3>
+            {search
+              ? "No matching books found"
+              : "Your library is empty"}
+          </h3>
+
+          <p>
+            {search
+              ? "Try searching with another title or author."
+              : "Add your first book and start building your library."}
+          </p>
+
+          {search ? (
+            <button
+              type="button"
+              className="books-add-button"
+              onClick={() => setSearch("")}
+            >
+              Clear Search
+            </button>
+          ) : (
+            <Link
+              to="/books/add"
+              className="books-add-button"
+            >
+              <Plus size={18} />
+              Add Your First Book
+            </Link>
+          )}
+        </div>
+      )}
+
+      {!error && filteredBooks.length > 0 && (
+        <div className="books-grid">
+          {filteredBooks.map((book) => {
+            const progress = getProgress(book);
+            const currentStatus = getBookStatus(book);
+
+            return (
+              <article className="book-card" key={book.id}>
+                <div className="book-cover-container">
+                  {book.cover_image ? (
+                    <img
+                      src={book.cover_image}
+                      alt={`Cover of ${book.title}`}
+                      className="book-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="book-cover-placeholder">
+                      <BookOpen size={48} />
+                      <span>No Cover Available</span>
+                    </div>
+                  )}
                 </div>
-              )}
 
-              <div style={styles.cardBody}>
-                <h3 style={styles.bookTitle}>{book.title}</h3>
-                <p style={styles.author}>By {book.author}</p>
+                <div className="book-card-body">
+                  <span
+                    className={`book-status status-${currentStatus.toLowerCase()}`}
+                  >
+                    {statusLabel[currentStatus] || currentStatus}
+                  </span>
 
-                <span style={styles.status}>
-                  {statusLabel[book.status] || book.status}
-                </span>
+                  <h3
+                    className="book-title"
+                    title={book.title}
+                  >
+                    {book.title}
+                  </h3>
 
-                <p style={styles.progress}>
-                  {book.current_page || 0} / {book.total_pages} pages
-                </p>
+                  <p className="book-author">
+                    By {book.author || "Unknown Author"}
+                  </p>
 
-                <div style={styles.progressTrack}>
+                  <div className="book-progress-info">
+                    <span>Reading Progress</span>
+                    <strong>{progress.toFixed(0)}%</strong>
+                  </div>
+
                   <div
-                    style={{
-                      ...styles.progressFill,
-                      width: `${Math.min(
-                        100,
-                        book.progress_percentage || 0
-                      )}%`,
-                    }}
-                  />
-                </div>
-
-                <div style={styles.actions}>
-                  <Link
-                    to={`/books/${book.id}`}
-                    style={styles.viewButton}
+                    className="book-progress-track"
+                    role="progressbar"
+                    aria-valuenow={progress}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`${book.title} reading progress`}
                   >
-                    <Eye size={16} /> View
-                  </Link>
+                    <div
+                      className="book-progress-fill"
+                      style={{
+                        width: `${progress}%`,
+                      }}
+                    />
+                  </div>
 
-                  <button
-                    onClick={() => deleteBook(book.id)}
-                    style={styles.deleteButton}
-                    title="Delete book"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  <p className="book-pages">
+                    {book.current_page || 0} / {book.total_pages || 0} pages
+                  </p>
+
+                  {currentStatus === "COMPLETED" && (
+                    <p className="book-completed-message">
+                      <CheckCircle size={15} />
+                      All pages completed!
+                    </p>
+                  )}
+
+                  <div className="book-actions">
+                    <Link
+                      to={`/books/${book.id}`}
+                      className="book-view-button"
+                    >
+                      <Eye size={16} />
+                      View
+                    </Link>
+
+                    <Link
+                      to={`/books/${book.id}/edit`}
+                      className="book-edit-button"
+                      aria-label={`Edit ${book.title}`}
+                      title="Edit book"
+                    >
+                      <Edit size={17} />
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => deleteBook(book.id)}
+                      className="book-delete-button"
+                      aria-label={`Delete ${book.title}`}
+                      title="Delete book"
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
-
-const styles = {
-  page: {
-    padding: "30px",
-    background: "#f8fafc",
-    minHeight: "100vh",
-  },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "15px",
-    flexWrap: "wrap",
-    marginBottom: "25px",
-  },
-  heading: { margin: 0, fontSize: "28px", color: "#0f172a" },
-  subtitle: { color: "#64748b", marginTop: "7px" },
-  addButton: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "8px",
-    background: "#4f46e5",
-    color: "white",
-    padding: "11px 17px",
-    borderRadius: "8px",
-    textDecoration: "none",
-    border: "none",
-    cursor: "pointer",
-  },
-  searchBox: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    background: "white",
-    border: "1px solid #e2e8f0",
-    borderRadius: "9px",
-    padding: "12px",
-    marginBottom: "25px",
-    maxWidth: "500px",
-  },
-  searchInput: {
-    border: "none",
-    outline: "none",
-    width: "100%",
-    fontSize: "15px",
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
-    gap: "22px",
-  },
-  card: {
-    background: "white",
-    borderRadius: "12px",
-    overflow: "hidden",
-    border: "1px solid #e2e8f0",
-  },
-  cover: {
-    width: "100%",
-    height: "190px",
-    objectFit: "contain",
-    background: "#f1f5f9",
-  },
-  coverPlaceholder: {
-    height: "190px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    color: "#94a3b8",
-    background: "#f1f5f9",
-  },
-  cardBody: { padding: "17px" },
-  bookTitle: { margin: "0 0 6px", color: "#0f172a" },
-  author: { color: "#64748b", margin: "0 0 13px" },
-  status: {
-    display: "inline-block",
-    background: "#eef2ff",
-    color: "#4338ca",
-    padding: "5px 9px",
-    borderRadius: "20px",
-    fontSize: "12px",
-  },
-  progress: { fontSize: "13px", color: "#64748b", marginBottom: "7px" },
-  progressTrack: {
-    height: "7px",
-    background: "#e2e8f0",
-    borderRadius: "10px",
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    background: "#4f46e5",
-    borderRadius: "10px",
-  },
-  actions: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: "17px",
-  },
-  viewButton: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "6px",
-    color: "#4f46e5",
-    textDecoration: "none",
-    fontSize: "14px",
-  },
-  deleteButton: {
-    border: "none",
-    background: "#fee2e2",
-    color: "#dc2626",
-    padding: "8px",
-    borderRadius: "7px",
-    cursor: "pointer",
-  },
-  empty: {
-    textAlign: "center",
-    background: "white",
-    padding: "55px 20px",
-    borderRadius: "12px",
-    color: "#64748b",
-  },
-  error: { color: "#dc2626", marginBottom: "15px" },
-};
 
 export default Books;

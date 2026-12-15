@@ -1,8 +1,9 @@
 
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Upload, BookOpen, X } from "lucide-react";
 import api from "../services/api";
+import "./BookForm.css";
 
 function EditBook() {
   const { id } = useParams();
@@ -22,6 +23,8 @@ function EditBook() {
 
   const [categories, setCategories] = useState([]);
   const [coverImage, setCoverImage] = useState(null);
+  const [existingCover, setExistingCover] = useState("");
+  const [preview, setPreview] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -41,6 +44,7 @@ function EditBook() {
           : categoryData.results || [];
 
         setCategories(categoryList);
+        setExistingCover(book.cover_image || "");
 
         setForm({
           title: book.title || "",
@@ -55,7 +59,8 @@ function EditBook() {
         });
       } catch (err) {
         setError(
-          err.response?.data?.detail || "Unable to load book information."
+          err.response?.data?.detail ||
+            "Unable to load book information."
         );
       } finally {
         setLoading(false);
@@ -65,15 +70,54 @@ function EditBook() {
     loadData();
   }, [id]);
 
+  useEffect(() => {
+    if (!coverImage) {
+      setPreview("");
+      return;
+    }
+
+    const imageUrl = URL.createObjectURL(coverImage);
+    setPreview(imageUrl);
+
+    return () => URL.revokeObjectURL(imageUrl);
+  }, [coverImage]);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((previous) => ({ ...previous, [name]: value }));
   };
 
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image size cannot exceed 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setError("");
+    setCoverImage(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setError("");
+
+    if (Number(form.current_page) > Number(form.total_pages)) {
+      setError("Current page cannot exceed total pages.");
+      return;
+    }
+
+    setSaving(true);
 
     try {
       const data = new FormData();
@@ -97,12 +141,16 @@ function EditBook() {
         setError(
           Object.entries(responseData)
             .map(([field, messages]) =>
-              `${field}: ${Array.isArray(messages) ? messages.join(", ") : messages}`
+              `${field}: ${
+                Array.isArray(messages)
+                  ? messages.join(", ")
+                  : messages
+              }`
             )
             .join(" | ")
         );
       } else {
-        setError("Unable to update book.");
+        setError("Unable to update book. Please try again.");
       }
     } finally {
       setSaving(false);
@@ -110,212 +158,223 @@ function EditBook() {
   };
 
   if (loading) {
-    return <p style={{ padding: "30px" }}>Loading book...</p>;
+    return (
+      <div className="book-form-loading">
+        Loading book information...
+      </div>
+    );
+  }
+
+  if (error && !form.title && !form.author) {
+    return (
+      <div className="book-form-page">
+        <div className="book-form-error">{error}</div>
+        <Link to="/books" className="book-form-back">
+          <ArrowLeft size={18} /> Back to Books
+        </Link>
+      </div>
+    );
   }
 
   return (
-    <div style={styles.page}>
-      <Link to={`/books/${id}`} style={styles.backLink}>
-        <ArrowLeft size={18} /> Back to Book Details
+    <div className="book-form-page">
+      <Link to={`/books/${id}`} className="book-form-back">
+        <ArrowLeft size={18} />
+        Back to Book Details
       </Link>
 
-      <div style={styles.card}>
-        <h1>Edit Book</h1>
-        <p style={styles.subtitle}>Update your book information.</p>
+      <div className="book-form-card">
+        <div className="book-form-heading">
+          <div className="book-form-icon">
+            <BookOpen size={25} />
+          </div>
+          <h1>Edit Book</h1>
+          <p>Update your book information.</p>
+        </div>
 
-        {error && <div style={styles.error}>{error}</div>}
+        {error && <div className="book-form-error">{error}</div>}
 
         <form onSubmit={handleSubmit}>
-          <label style={styles.label}>Book Title *</label>
-          <input
-            name="title"
-            value={form.title}
-            onChange={handleChange}
-            required
-            style={styles.input}
-          />
+          <div className="book-form-section">
+            <h3>Basic Information</h3>
 
-          <label style={styles.label}>Author *</label>
-          <input
-            name="author"
-            value={form.author}
-            onChange={handleChange}
-            required
-            style={styles.input}
-          />
-
-          <div style={styles.columns}>
-            <div style={styles.field}>
-              <label style={styles.label}>ISBN</label>
+            <div className="book-form-field">
+              <label htmlFor="title">Book Title *</label>
               <input
-                name="isbn"
-                value={form.isbn}
+                id="title"
+                name="title"
+                value={form.title}
                 onChange={handleChange}
-                style={styles.input}
-              />
-            </div>
-
-            <div style={styles.field}>
-              <label style={styles.label}>Category</label>
-              <select
-                name="category"
-                value={form.category}
-                onChange={handleChange}
-                style={styles.input}
-              >
-                <option value="">Uncategorized</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div style={styles.columns}>
-            <div style={styles.field}>
-              <label style={styles.label}>Total Pages *</label>
-              <input
-                type="number"
-                name="total_pages"
-                value={form.total_pages}
-                onChange={handleChange}
-                min="1"
                 required
-                style={styles.input}
               />
             </div>
 
-            <div style={styles.field}>
-              <label style={styles.label}>Current Page</label>
+            <div className="book-form-field">
+              <label htmlFor="author">Author *</label>
               <input
-                type="number"
-                name="current_page"
-                value={form.current_page}
+                id="author"
+                name="author"
+                value={form.author}
                 onChange={handleChange}
-                min="0"
-                style={styles.input}
+                required
+              />
+            </div>
+
+            <div className="book-form-grid">
+              <div className="book-form-field">
+                <label htmlFor="isbn">ISBN</label>
+                <input
+                  id="isbn"
+                  name="isbn"
+                  value={form.isbn}
+                  onChange={handleChange}
+                />
+              </div>
+
+              <div className="book-form-field">
+                <label htmlFor="category">Category</label>
+                <select
+                  id="category"
+                  name="category"
+                  value={form.category}
+                  onChange={handleChange}
+                >
+                  <option value="">Uncategorized</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="book-form-section">
+            <h3>Reading Information</h3>
+
+            <div className="book-form-grid">
+              <div className="book-form-field">
+                <label htmlFor="total_pages">Total Pages *</label>
+                <input
+                  id="total_pages"
+                  type="number"
+                  name="total_pages"
+                  value={form.total_pages}
+                  onChange={handleChange}
+                  min="1"
+                  required
+                />
+              </div>
+
+              <div className="book-form-field">
+                <label htmlFor="current_page">Current Page</label>
+                <input
+                  id="current_page"
+                  type="number"
+                  name="current_page"
+                  value={form.current_page}
+                  onChange={handleChange}
+                  min="0"
+                  max={form.total_pages || undefined}
+                />
+              </div>
+            </div>
+
+            <div className="book-form-grid">
+              <div className="book-form-field">
+                <label htmlFor="status">Reading Status</label>
+                <select
+                  id="status"
+                  name="status"
+                  value={form.status}
+                  onChange={handleChange}
+                >
+                  <option value="WANT_TO_READ">Want to Read</option>
+                  <option value="READING">Reading</option>
+                  <option value="COMPLETED">Completed</option>
+                </select>
+              </div>
+
+              <div className="book-form-field">
+                <label htmlFor="rating">Rating</label>
+                <select
+                  id="rating"
+                  name="rating"
+                  value={form.rating}
+                  onChange={handleChange}
+                >
+                  <option value="">No rating</option>
+                  <option value="1">1 Star</option>
+                  <option value="2">2 Stars</option>
+                  <option value="3">3 Stars</option>
+                  <option value="4">4 Stars</option>
+                  <option value="5">5 Stars</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="book-form-field">
+              <label htmlFor="description">Description</label>
+              <textarea
+                id="description"
+                name="description"
+                value={form.description}
+                onChange={handleChange}
+                rows="4"
               />
             </div>
           </div>
 
-          <div style={styles.columns}>
-            <div style={styles.field}>
-              <label style={styles.label}>Status</label>
-              <select
-                name="status"
-                value={form.status}
-                onChange={handleChange}
-                style={styles.input}
-              >
-                <option value="WANT_TO_READ">Want to Read</option>
-                <option value="READING">Reading</option>
-                <option value="COMPLETED">Completed</option>
-              </select>
-            </div>
+          <div className="book-form-section">
+            <h3>Book Cover</h3>
 
-            <div style={styles.field}>
-              <label style={styles.label}>Rating</label>
-              <select
-                name="rating"
-                value={form.rating}
-                onChange={handleChange}
-                style={styles.input}
-              >
-                <option value="">No rating</option>
-                <option value="1">1 Star</option>
-                <option value="2">2 Stars</option>
-                <option value="3">3 Stars</option>
-                <option value="4">4 Stars</option>
-                <option value="5">5 Stars</option>
-              </select>
-            </div>
+            {(preview || existingCover) && (
+              <div className="book-image-preview">
+                <img
+                  src={preview || existingCover}
+                  alt="Book cover"
+                />
+                {preview && (
+                  <button
+                    type="button"
+                    onClick={() => setCoverImage(null)}
+                    aria-label="Remove selected replacement image"
+                  >
+                    <X size={17} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <label className="book-upload-box" htmlFor="cover_image">
+              <Upload size={25} />
+              <strong>
+                {coverImage
+                  ? coverImage.name
+                  : "Choose a replacement cover"}
+              </strong>
+              <span>PNG, JPG or WEBP · Maximum 5 MB</span>
+              <input
+                id="cover_image"
+                type="file"
+                accept="image/*"
+                onChange={handleImageChange}
+              />
+            </label>
           </div>
 
-          <label style={styles.label}>Description</label>
-          <textarea
-            name="description"
-            value={form.description}
-            onChange={handleChange}
-            rows="4"
-            style={styles.input}
-          />
-
-          <label style={styles.label}>Replace Cover Image (optional)</label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setCoverImage(e.target.files?.[0] || null)}
-            style={styles.file}
-          />
-
-          <button type="submit" disabled={saving} style={styles.button}>
-            {saving ? "Updating..." : "Save Changes"}
+          <button
+            type="submit"
+            disabled={saving}
+            className="book-form-submit"
+          >
+            {saving ? "Updating Book..." : "Save Changes"}
           </button>
         </form>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page: { minHeight: "100vh", background: "#f8fafc", padding: "30px" },
-  backLink: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "7px",
-    color: "#4f46e5",
-    textDecoration: "none",
-    marginBottom: "20px",
-  },
-  card: {
-    maxWidth: "750px",
-    margin: "0 auto",
-    padding: "30px",
-    background: "white",
-    border: "1px solid #e2e8f0",
-    borderRadius: "12px",
-  },
-  subtitle: { color: "#64748b", marginBottom: "25px" },
-  columns: { display: "flex", gap: "15px", flexWrap: "wrap" },
-  field: { flex: "1 1 200px" },
-  label: {
-    display: "block",
-    fontWeight: "600",
-    fontSize: "14px",
-    color: "#334155",
-    marginBottom: "8px",
-    marginTop: "15px",
-  },
-  input: {
-    display: "block",
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "11px",
-    border: "1px solid #cbd5e1",
-    borderRadius: "7px",
-    marginBottom: "15px",
-    background: "white",
-  },
-  file: { display: "block", margin: "12px 0 22px" },
-  button: {
-    width: "100%",
-    padding: "13px",
-    background: "#4f46e5",
-    color: "white",
-    border: "none",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontWeight: "600",
-  },
-  error: {
-    background: "#fee2e2",
-    color: "#b91c1c",
-    padding: "12px",
-    borderRadius: "7px",
-    marginBottom: "18px",
-  },
-};
 
 export default EditBook;

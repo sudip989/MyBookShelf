@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   Plus,
   BookOpen,
@@ -8,55 +7,111 @@ import {
   CalendarDays,
   Trash2,
   X,
+  Pencil,
+  Search,
+  RefreshCw,
+  BookMarked,
+  Timer,
 } from "lucide-react";
 import api from "../services/api";
+import "./ReadingSessions.css";
+
+const getLocalDate = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const emptyForm = () => ({
+  book: "",
+  pages_read: "",
+  duration_minutes: "",
+  reading_date: getLocalDate(),
+  notes: "",
+});
+
+const fetchAllPages = async (url) => {
+  let results = [];
+  let nextUrl = url;
+
+  while (nextUrl) {
+    const response = await api.get(nextUrl);
+    const data = response.data;
+
+    if (Array.isArray(data)) {
+      results = [...results, ...data];
+      nextUrl = null;
+    } else {
+      results = [...results, ...(data.results || [])];
+      nextUrl = data.next;
+    }
+  }
+
+  return results;
+};
+
+const formatDuration = (minutes) => {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+
+  if (hours === 0) return `${remainingMinutes} min`;
+  if (remainingMinutes === 0) return `${hours} hr`;
+
+  return `${hours} hr ${remainingMinutes} min`;
+};
+
+const formatDate = (dateString) => {
+  if (!dateString) return "Date unavailable";
+
+  const date = new Date(`${dateString}T00:00:00`);
+
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
 
 function ReadingSessions() {
   const [sessions, setSessions] = useState([]);
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editingSession, setEditingSession] = useState(null);
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState(emptyForm());
 
-  const [form, setForm] = useState({
-    book: "",
-    pages_read: "",
-    duration_minutes: "",
-    reading_date: new Date().toISOString().slice(0, 10),
-    notes: "",
-  });
-
-  const loadData = async () => {
+  const loadData = async (isRefresh = false) => {
     try {
-      setLoading(true);
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
       setError("");
 
-      const [sessionResponse, bookResponse] = await Promise.all([
-        api.get("/reading-sessions/"),
-        api.get("/books/"),
+      const [sessionData, bookData] = await Promise.all([
+        fetchAllPages("/reading-sessions/"),
+        fetchAllPages("/books/"),
       ]);
 
-      const sessionData = sessionResponse.data;
-      const bookData = bookResponse.data;
-
-      setSessions(
-        Array.isArray(sessionData)
-          ? sessionData
-          : sessionData.results || []
-      );
-
-      setBooks(
-        Array.isArray(bookData)
-          ? bookData
-          : bookData.results || []
-      );
+      setSessions(sessionData);
+      setBooks(bookData);
     } catch (err) {
       setError(
-        err.response?.data?.detail || "Unable to load reading information."
+        err.response?.data?.detail ||
+          "Unable to load reading information."
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -66,46 +121,127 @@ function ReadingSessions() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((previous) => ({ ...previous, [name]: value }));
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   };
+
+  const getErrorMessage = (err) => {
+    const responseData = err.response?.data;
+
+    if (responseData && typeof responseData === "object") {
+      return Object.entries(responseData)
+        .map(([field, messages]) => {
+          const message = Array.isArray(messages)
+            ? messages.join(", ")
+            : typeof messages === "object"
+              ? JSON.stringify(messages)
+              : messages;
+
+          return `${field}: ${message}`;
+        })
+        .join(" | ");
+    }
+
+    return "Something went wrong. Please try again.";
+  };
+
+  const openAddForm = () => {
+    setEditingSession(null);
+    setForm(emptyForm());
+    setError("");
+    setShowForm(true);
+  };
+
+  const openEditForm = (session) => {
+    const bookId =
+      typeof session.book === "object"
+        ? session.book?.id
+        : session.book;
+
+    setEditingSession(session);
+    setForm({
+      book: String(bookId || ""),
+      pages_read: String(session.pages_read || ""),
+      duration_minutes: String(session.duration_minutes || ""),
+      reading_date: session.reading_date || getLocalDate(),
+      notes: session.notes || "",
+    });
+
+    setError("");
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingSession(null);
+    setForm(emptyForm());
+    setError("");
+  };
+
+  const selectedBook = books.find(
+    (book) => book.id === Number(form.book)
+  );
+
+  const currentBookPage = Number(selectedBook?.current_page || 0);
+  const totalBookPages = Number(selectedBook?.total_pages || 0);
+
+  const oldSessionPages = editingSession
+    ? Number(editingSession.pages_read || 0)
+    : 0;
+
+  const remainingPages = selectedBook
+    ? Math.max(
+        0,
+        totalBookPages - currentBookPage + oldSessionPages
+      )
+    : 0;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const pagesRead = Number(form.pages_read);
+    const duration = Number(form.duration_minutes);
+
+    if (pagesRead < 1 || duration < 1) {
+      setError("Pages read and duration must be greater than zero.");
+      return;
+    }
+
+    if (selectedBook && pagesRead > remainingPages) {
+      setError(
+        `Pages read cannot exceed the remaining ${remainingPages} pages of this book.`
+      );
+      return;
+    }
+
     setSaving(true);
     setError("");
 
+    const payload = {
+      book: Number(form.book),
+      pages_read: pagesRead,
+      duration_minutes: duration,
+      reading_date: form.reading_date,
+      notes: form.notes,
+    };
+
     try {
-      await api.post("/reading-sessions/", {
-        ...form,
-        pages_read: Number(form.pages_read),
-        duration_minutes: Number(form.duration_minutes),
-        book: Number(form.book),
-      });
-
-      setForm({
-        book: "",
-        pages_read: "",
-        duration_minutes: "",
-        reading_date: new Date().toISOString().slice(0, 10),
-        notes: "",
-      });
-
-      setShowForm(false);
-      await loadData();
-    } catch (err) {
-      const responseData = err.response?.data;
-
-      if (responseData && typeof responseData === "object") {
-        setError(
-          Object.entries(responseData)
-            .map(([field, messages]) =>
-              `${field}: ${Array.isArray(messages) ? messages.join(", ") : messages}`
-            )
-            .join(" | ")
+      if (editingSession) {
+        await api.patch(
+          `/reading-sessions/${editingSession.id}/`,
+          payload
         );
       } else {
-        setError("Unable to save reading session.");
+        await api.post("/reading-sessions/", payload);
       }
+
+      closeForm();
+      await loadData();
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -117,17 +253,25 @@ function ReadingSessions() {
     }
 
     try {
+      setDeletingId(id);
+      setError("");
+
       await api.delete(`/reading-sessions/${id}/`);
       await loadData();
     } catch (err) {
       setError(
-        err.response?.data?.detail || "Unable to delete reading session."
+        err.response?.data?.detail ||
+          "Unable to delete reading session."
       );
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const getBookTitle = (session) => {
-    if (session.book_title) return session.book_title;
+    if (session.book_title) {
+      return session.book_title;
+    }
 
     if (typeof session.book === "object") {
       return session.book?.title || "Book";
@@ -141,161 +285,285 @@ function ReadingSessions() {
   };
 
   const totalPages = sessions.reduce(
-    (total, session) => total + Number(session.pages_read || 0),
+    (total, session) =>
+      total + Number(session.pages_read || 0),
     0
   );
 
   const totalMinutes = sessions.reduce(
-    (total, session) => total + Number(session.duration_minutes || 0),
+    (total, session) =>
+      total + Number(session.duration_minutes || 0),
     0
   );
 
-  const formatDuration = (minutes) => {
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
+  const today = getLocalDate();
 
-    if (hours === 0) return `${remainingMinutes} min`;
-    if (remainingMinutes === 0) return `${hours} hr`;
+  const todayPages = sessions
+    .filter((session) => session.reading_date === today)
+    .reduce(
+      (total, session) =>
+        total + Number(session.pages_read || 0),
+      0
+    );
 
-    return `${hours} hr ${remainingMinutes} min`;
-  };
+  const filteredSessions = sessions.filter((session) =>
+    `${getBookTitle(session)} ${session.notes || ""} ${
+      session.reading_date || ""
+    }`
+      .toLowerCase()
+      .includes(search.toLowerCase())
+  );
 
   if (loading) {
-    return <p style={{ padding: "30px" }}>Loading reading sessions...</p>;
+    return (
+      <div className="reading-loading">
+        <div className="reading-spinner" />
+        <p>Loading reading sessions...</p>
+      </div>
+    );
   }
 
   return (
-    <div style={styles.page}>
-      <div style={styles.header}>
+    <div className="reading-page">
+      <div className="reading-header">
         <div>
-          <h1 style={styles.heading}>Reading Tracker</h1>
-          <p style={styles.subtitle}>
-            Record your reading activity and build a consistent habit.
-          </p>
+          <span className="reading-eyebrow">YOUR READING JOURNEY</span>
+          <h1>Reading Tracker</h1>
+          <p>Track your reading activity and build a consistent habit.</p>
         </div>
 
-        <button
-          onClick={() => {
-            setError("");
-            setShowForm(true);
-          }}
-          style={styles.addButton}
-        >
-          <Plus size={18} /> Record Reading
-        </button>
+        <div className="reading-header-actions">
+          <button
+            className="reading-refresh-button"
+            onClick={() => loadData(true)}
+            disabled={refreshing}
+          >
+            <RefreshCw
+              size={17}
+              className={refreshing ? "reading-spinning" : ""}
+            />
+            Refresh
+          </button>
+
+          <button
+            className="reading-add-button"
+            onClick={openAddForm}
+          >
+            <Plus size={18} />
+            Record Reading
+          </button>
+        </div>
       </div>
 
-      {error && <div style={styles.error}>{error}</div>}
+      {error && (
+        <div className="reading-error">
+          <span>{error}</span>
+          <button
+            onClick={() => setError("")}
+            aria-label="Close error"
+          >
+            <X size={17} />
+          </button>
+        </div>
+      )}
 
-      <div style={styles.statsGrid}>
-        <div style={styles.statCard}>
-          <BookOpen color="#4f46e5" size={25} />
-          <p>Total Pages Read</p>
-          <h2>{totalPages}</h2>
+      <div className="reading-stats-grid">
+        <div className="reading-stat-card">
+          <div className="reading-stat-icon purple">
+            <BookOpen size={23} />
+          </div>
+          <div>
+            <p>Total Pages Read</p>
+            <h2>{totalPages.toLocaleString("en-IN")}</h2>
+            <span>Across all sessions</span>
+          </div>
         </div>
 
-        <div style={styles.statCard}>
-          <Clock color="#0891b2" size={25} />
-          <p>Total Reading Time</p>
-          <h2>{formatDuration(totalMinutes)}</h2>
+        <div className="reading-stat-card">
+          <div className="reading-stat-icon cyan">
+            <Clock size={23} />
+          </div>
+          <div>
+            <p>Total Reading Time</p>
+            <h2>{formatDuration(totalMinutes)}</h2>
+            <span>Time spent reading</span>
+          </div>
         </div>
 
-        <div style={styles.statCard}>
-          <CalendarDays color="#16a34a" size={25} />
-          <p>Reading Sessions</p>
-          <h2>{sessions.length}</h2>
+        <div className="reading-stat-card">
+          <div className="reading-stat-icon green">
+            <CalendarDays size={23} />
+          </div>
+          <div>
+            <p>Reading Sessions</p>
+            <h2>{sessions.length}</h2>
+            <span>Total recorded sessions</span>
+          </div>
+        </div>
+
+        <div className="reading-stat-card">
+          <div className="reading-stat-icon orange">
+            <BookMarked size={23} />
+          </div>
+          <div>
+            <p>Pages Read Today</p>
+            <h2>{todayPages}</h2>
+            <span>Today's reading activity</span>
+          </div>
         </div>
       </div>
 
       {showForm && (
-        <div style={styles.formCard}>
-          <div style={styles.formHeader}>
-            <h2>Record Reading Session</h2>
+        <div className="reading-form-card">
+          <div className="reading-form-header">
+            <div>
+              <h2>
+                {editingSession
+                  ? "Edit Reading Session"
+                  : "Record Reading Session"}
+              </h2>
+              <p>
+                Keep track of your reading progress.
+              </p>
+            </div>
+
             <button
-              onClick={() => setShowForm(false)}
-              style={styles.closeButton}
+              onClick={closeForm}
+              className="reading-close-button"
+              type="button"
+              aria-label="Close form"
             >
               <X size={20} />
             </button>
           </div>
 
           <form onSubmit={handleSubmit}>
-            <label style={styles.label}>Select Book *</label>
-            <select
-              name="book"
-              value={form.book}
-              onChange={handleChange}
-              required
-              style={styles.input}
-            >
-              <option value="">Choose a book</option>
-              {books.map((book) => (
-                <option key={book.id} value={book.id}>
-                  {book.title}
-                </option>
-              ))}
-            </select>
+            <div className="reading-form-group">
+              <label htmlFor="reading-book">Select Book *</label>
 
-            <div style={styles.columns}>
-              <div style={styles.field}>
-                <label style={styles.label}>Pages Read *</label>
+              <select
+                id="reading-book"
+                name="book"
+                value={form.book}
+                onChange={handleChange}
+                required
+                disabled={Boolean(editingSession)}
+              >
+                <option value="">Choose a book</option>
+
+                {books.map((book) => (
+                  <option key={book.id} value={book.id}>
+                    {book.title}
+                  </option>
+                ))}
+              </select>
+
+              {editingSession && (
+                <small>
+                  The book cannot be changed when editing a session.
+                </small>
+              )}
+            </div>
+
+            {selectedBook && (
+              <div className="reading-book-info">
+                <div>
+                  <span>Total pages</span>
+                  <strong>{totalBookPages}</strong>
+                </div>
+                <div>
+                  <span>Current pages read</span>
+                  <strong>{currentBookPage}</strong>
+                </div>
+                <div>
+                  <span>Pages available</span>
+                  <strong>{remainingPages}</strong>
+                </div>
+              </div>
+            )}
+
+            <div className="reading-form-row">
+              <div className="reading-form-group">
+                <label htmlFor="reading-pages">Pages Read *</label>
                 <input
+                  id="reading-pages"
                   type="number"
                   name="pages_read"
                   value={form.pages_read}
                   onChange={handleChange}
                   min="1"
+                  max={selectedBook ? remainingPages : undefined}
                   required
-                  style={styles.input}
                   placeholder="Example: 25"
                 />
               </div>
 
-              <div style={styles.field}>
-                <label style={styles.label}>Duration (minutes) *</label>
+              <div className="reading-form-group">
+                <label htmlFor="reading-duration">
+                  Duration (minutes) *
+                </label>
                 <input
+                  id="reading-duration"
                   type="number"
                   name="duration_minutes"
                   value={form.duration_minutes}
                   onChange={handleChange}
                   min="1"
                   required
-                  style={styles.input}
                   placeholder="Example: 45"
                 />
               </div>
             </div>
 
-            <label style={styles.label}>Reading Date *</label>
-            <input
-              type="date"
-              name="reading_date"
-              value={form.reading_date}
-              onChange={handleChange}
-              required
-              style={styles.input}
-            />
+            <div className="reading-form-group">
+              <label htmlFor="reading-date">Reading Date *</label>
+              <input
+                id="reading-date"
+                type="date"
+                name="reading_date"
+                value={form.reading_date}
+                onChange={handleChange}
+                required
+              />
+            </div>
 
-            <label style={styles.label}>Notes</label>
-            <textarea
-              name="notes"
-              value={form.notes}
-              onChange={handleChange}
-              rows="3"
-              style={styles.input}
-              placeholder="What did you read today?"
-            />
+            <div className="reading-form-group">
+              <label htmlFor="reading-notes">Notes</label>
+              <textarea
+                id="reading-notes"
+                name="notes"
+                value={form.notes}
+                onChange={handleChange}
+                rows={4}
+                placeholder="What did you read today?"
+              />
+            </div>
 
-            <button
-              type="submit"
-              disabled={saving || books.length === 0}
-              style={styles.submit}
-            >
-              {saving ? "Saving..." : "Save Reading Session"}
-            </button>
+            <div className="reading-form-actions">
+              <button
+                type="button"
+                className="reading-cancel-button"
+                onClick={closeForm}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="reading-submit-button"
+                disabled={saving || books.length === 0}
+              >
+                {saving
+                  ? "Saving..."
+                  : editingSession
+                    ? "Update Session"
+                    : "Save Reading Session"}
+              </button>
+            </div>
 
             {books.length === 0 && (
-              <p style={styles.help}>
+              <p className="reading-help">
                 Add a book to your library before recording a session.
               </p>
             )}
@@ -303,52 +571,116 @@ function ReadingSessions() {
         </div>
       )}
 
-      <div style={styles.historyHeader}>
-        <h2>Reading History</h2>
-        <span>{sessions.length} sessions</span>
+      <div className="reading-history-header">
+        <div>
+          <h2>Reading History</h2>
+          <p>
+            {filteredSessions.length} of {sessions.length} sessions
+          </p>
+        </div>
+
+        <div className="reading-search">
+          <Search size={18} />
+          <input
+            type="text"
+            placeholder="Search book or notes..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
       {sessions.length === 0 ? (
-        <div style={styles.empty}>
-          <BookOpen size={45} color="#94a3b8" />
+        <div className="reading-empty">
+          <div className="reading-empty-icon">
+            <BookOpen size={35} />
+          </div>
           <h3>No reading sessions yet</h3>
           <p>Record your first reading session to track your progress.</p>
+          <button
+            className="reading-add-button"
+            onClick={openAddForm}
+          >
+            <Plus size={17} />
+            Record First Session
+          </button>
+        </div>
+      ) : filteredSessions.length === 0 ? (
+        <div className="reading-empty">
+          <Search size={35} />
+          <h3>No matching sessions</h3>
+          <p>Try another book title or search term.</p>
+          <button
+            className="reading-cancel-button"
+            onClick={() => setSearch("")}
+          >
+            Clear Search
+          </button>
         </div>
       ) : (
-        <div style={styles.historyList}>
-          {sessions.map((session) => (
-            <div key={session.id} style={styles.sessionCard}>
-              <div style={styles.sessionIcon}>
-                <BookOpen size={23} />
+        <div className="reading-history-list">
+          {filteredSessions.map((session) => (
+            <div className="reading-session-card" key={session.id}>
+              <div className="reading-session-icon">
+                <BookOpen size={24} />
               </div>
 
-              <div style={styles.sessionInfo}>
-                <h3>{getBookTitle(session)}</h3>
-                <p>
-                  <CalendarDays size={14} />
-                  {session.reading_date}
-                </p>
-                <p>
-                  <BookOpen size={14} />
-                  {session.pages_read} pages read
-                </p>
-                <p>
-                  <Clock size={14} />
-                  {formatDuration(Number(session.duration_minutes || 0))}
-                </p>
+              <div className="reading-session-content">
+                <div className="reading-session-title-row">
+                  <h3>{getBookTitle(session)}</h3>
+                  <span className="reading-session-date">
+                    <CalendarDays size={14} />
+                    {formatDate(session.reading_date)}
+                  </span>
+                </div>
+
+                <div className="reading-session-details">
+                  <span>
+                    <BookMarked size={15} />
+                    {session.pages_read} pages
+                  </span>
+                  <span>
+                    <Timer size={15} />
+                    {formatDuration(
+                      Number(session.duration_minutes || 0)
+                    )}
+                  </span>
+                </div>
 
                 {session.notes && (
-                  <p style={styles.notes}>{session.notes}</p>
+                  <p className="reading-session-notes">
+                    {session.notes}
+                  </p>
                 )}
               </div>
 
-              <button
-                onClick={() => deleteSession(session.id)}
-                style={styles.deleteButton}
-                title="Delete session"
-              >
-                <Trash2 size={17} />
-              </button>
+              <div className="reading-session-actions">
+                <button
+                  onClick={() => openEditForm(session)}
+                  title="Edit session"
+                  aria-label="Edit session"
+                  disabled={deletingId === session.id}
+                >
+                  <Pencil size={17} />
+                </button>
+
+                <button
+                  onClick={() => deleteSession(session.id)}
+                  title="Delete session"
+                  aria-label="Delete session"
+                  disabled={deletingId === session.id}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -356,145 +688,5 @@ function ReadingSessions() {
     </div>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: "100vh",
-    padding: "30px",
-    background: "#f8fafc",
-  },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "15px",
-    flexWrap: "wrap",
-    marginBottom: "25px",
-  },
-  heading: { margin: 0, fontSize: "28px", color: "#0f172a" },
-  subtitle: { color: "#64748b", marginTop: "7px" },
-  addButton: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "8px",
-    padding: "11px 16px",
-    background: "#4f46e5",
-    color: "white",
-    border: "none",
-    borderRadius: "8px",
-    cursor: "pointer",
-  },
-  statsGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-    gap: "18px",
-    marginBottom: "25px",
-  },
-  statCard: {
-    background: "white",
-    padding: "20px",
-    borderRadius: "11px",
-    border: "1px solid #e2e8f0",
-  },
-  formCard: {
-    background: "white",
-    padding: "24px",
-    borderRadius: "12px",
-    border: "1px solid #e2e8f0",
-    maxWidth: "700px",
-    marginBottom: "30px",
-  },
-  formHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: "18px",
-  },
-  closeButton: {
-    border: "none",
-    background: "transparent",
-    cursor: "pointer",
-    color: "#64748b",
-  },
-  label: {
-    display: "block",
-    marginBottom: "8px",
-    marginTop: "14px",
-    fontWeight: "600",
-    color: "#334155",
-    fontSize: "14px",
-  },
-  input: {
-    display: "block",
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "11px",
-    border: "1px solid #cbd5e1",
-    borderRadius: "7px",
-    background: "white",
-    fontSize: "14px",
-  },
-  columns: { display: "flex", gap: "15px", flexWrap: "wrap" },
-  field: { flex: "1 1 200px" },
-  submit: {
-    width: "100%",
-    marginTop: "20px",
-    padding: "12px",
-    background: "#4f46e5",
-    color: "white",
-    border: "none",
-    borderRadius: "8px",
-    cursor: "pointer",
-    fontWeight: "600",
-  },
-  help: { color: "#b45309", fontSize: "13px" },
-  historyHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: "15px",
-    color: "#0f172a",
-  },
-  historyList: { display: "grid", gap: "14px" },
-  sessionCard: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: "15px",
-    background: "white",
-    padding: "20px",
-    borderRadius: "11px",
-    border: "1px solid #e2e8f0",
-  },
-  sessionIcon: {
-    padding: "12px",
-    background: "#eef2ff",
-    color: "#4f46e5",
-    borderRadius: "9px",
-  },
-  sessionInfo: { flex: 1 },
-  notes: { color: "#475569", fontSize: "14px" },
-  deleteButton: {
-    border: "none",
-    background: "#fee2e2",
-    color: "#b91c1c",
-    padding: "9px",
-    borderRadius: "7px",
-    cursor: "pointer",
-  },
-  empty: {
-    textAlign: "center",
-    padding: "50px 20px",
-    background: "white",
-    borderRadius: "12px",
-    color: "#64748b",
-  },
-  error: {
-    padding: "12px",
-    background: "#fee2e2",
-    color: "#b91c1c",
-    borderRadius: "7px",
-    marginBottom: "18px",
-  },
-};
 
 export default ReadingSessions;

@@ -36,6 +36,7 @@ class BookSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
         read_only_fields = [
             "id",
             "created_at",
@@ -56,10 +57,13 @@ class BookSerializer(serializers.ModelSerializer):
         return fields
 
     def get_progress_percentage(self, obj):
-        if obj.total_pages == 0:
+        if obj.total_pages <= 0:
             return 0
 
-        return round((obj.current_page / obj.total_pages) * 100, 2)
+        return round(
+            (obj.current_page / obj.total_pages) * 100,
+            2
+        )
 
     def get_pages_remaining(self, obj):
         return max(obj.total_pages - obj.current_page, 0)
@@ -77,7 +81,9 @@ class BookSerializer(serializers.ModelSerializer):
                 )
 
             total = sum(
-                (10 - index) * (10 if char == "X" else int(char))
+                (10 - index) * (
+                    10 if char == "X" else int(char)
+                )
                 for index, char in enumerate(isbn)
             )
 
@@ -93,7 +99,9 @@ class BookSerializer(serializers.ModelSerializer):
                 )
 
             total = sum(
-                int(char) * (1 if index % 2 == 0 else 3)
+                int(char) * (
+                    1 if index % 2 == 0 else 3
+                )
                 for index, char in enumerate(isbn)
             )
 
@@ -120,11 +128,22 @@ class BookSerializer(serializers.ModelSerializer):
             getattr(self.instance, "current_page", 0)
         )
 
+        status_value = data.get(
+            "status",
+            getattr(
+                self.instance,
+                "status",
+                Book.ReadingStatus.WANT_TO_READ
+            )
+        )
+
+        # Validate total pages
         if total_pages <= 0:
             raise serializers.ValidationError({
                 "total_pages": "Total pages must be greater than zero."
             })
 
+        # Validate current page
         if current_page < 0:
             raise serializers.ValidationError({
                 "current_page": "Current page cannot be negative."
@@ -135,6 +154,21 @@ class BookSerializer(serializers.ModelSerializer):
                 "current_page": "Current page cannot exceed total pages."
             })
 
+        # Automatically synchronize status and page progress
+        if status_value == Book.ReadingStatus.COMPLETED:
+            data["current_page"] = total_pages
+            data["status"] = Book.ReadingStatus.COMPLETED
+
+        elif current_page == total_pages:
+            data["status"] = Book.ReadingStatus.COMPLETED
+
+        elif current_page > 0:
+            data["status"] = Book.ReadingStatus.READING
+
+        else:
+            data["status"] = Book.ReadingStatus.WANT_TO_READ
+
+        # Validate rating
         rating = data.get(
             "rating",
             getattr(self.instance, "rating", None)
@@ -145,6 +179,7 @@ class BookSerializer(serializers.ModelSerializer):
                 "rating": "Rating must be between 1 and 5."
             })
 
+        # Validate duplicate ISBN for the current user
         isbn = data.get(
             "isbn",
             getattr(self.instance, "isbn", "")

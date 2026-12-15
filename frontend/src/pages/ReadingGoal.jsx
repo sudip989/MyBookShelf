@@ -1,39 +1,91 @@
 
 import { useEffect, useState } from "react";
-import { Target, BookOpen, CheckCircle, Save } from "lucide-react";
+import {
+  Target,
+  BookOpen,
+  CheckCircle,
+  Save,
+  RefreshCw,
+  TrendingUp,
+} from "lucide-react";
 import api from "../services/api";
+import "./ReadingGoal.css";
+
+async function fetchAllPages(endpoint) {
+  let url = endpoint;
+  let results = [];
+
+  while (url) {
+    const response = await api.get(url);
+    const data = response.data;
+
+    if (Array.isArray(data)) {
+      results = results.concat(data);
+      break;
+    }
+
+    results = results.concat(data.results || []);
+    url = data.next;
+  }
+
+  return results;
+}
+
+function getLocalDate() {
+  const today = new Date();
+
+  return [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+}
 
 function ReadingGoal() {
-  const [goal, setGoal] = useState({
-    target_pages: 50,
-    pages_read_today: 0,
-    remaining_pages: 50,
-    progress_percentage: 0,
-  });
-
-  const [target, setTarget] = useState("50");
+  const [goal, setGoal] = useState({ daily_page_target: 30 });
+  const [pagesReadToday, setPagesReadToday] = useState(0);
+  const [target, setTarget] = useState("30");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const loadGoal = async () => {
+  const loadGoal = async (isRefresh = false) => {
     try {
-      setLoading(true);
-      setError("");
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-      const response = await api.get("/reading-goal/");
-      const data = response.data;
+      setError("");
+      setMessage("");
+
+      const [goalResponse, sessions] = await Promise.all([
+        api.get("/reading-goal/"),
+        fetchAllPages("/reading-sessions/"),
+      ]);
+
+      const data = goalResponse.data;
+      const todayPages = sessions
+        .filter((session) => session.reading_date === getLocalDate())
+        .reduce(
+          (total, session) => total + Number(session.pages_read || 0),
+          0
+        );
 
       setGoal(data);
-      setTarget(String(data.target_pages ?? 50));
+      setTarget(String(data.daily_page_target));
+      setPagesReadToday(todayPages);
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-        "Unable to load your reading goal."
+          "Unable to load your reading goal. Please try again."
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -43,25 +95,30 @@ function ReadingGoal() {
 
   const saveGoal = async (e) => {
     e.preventDefault();
+
+    const value = Number(target);
+
+    if (!Number.isInteger(value) || value < 1 || value > 10000) {
+      setError("Enter a daily target between 1 and 10,000 pages.");
+      setMessage("");
+      return;
+    }
+
     setSaving(true);
-    setMessage("");
     setError("");
+    setMessage("");
 
     try {
-      const response = await api.patch("/reading-goal/", {
-        target_pages: Number(target),
+      const response = await api.put("/reading-goal/", {
+        daily_page_target: value,
       });
 
-      setGoal((previous) => ({
-        ...previous,
-        ...response.data,
-        target_pages: response.data.target_pages ?? Number(target),
-      }));
-
+      setGoal(response.data);
+      setTarget(String(response.data.daily_page_target));
       setMessage("Your daily reading goal has been updated.");
-      await loadGoal();
     } catch (err) {
       const data = err.response?.data;
+
       setError(
         data && typeof data === "object"
           ? Object.entries(data)
@@ -77,206 +134,213 @@ function ReadingGoal() {
   };
 
   if (loading) {
-    return <p style={{ padding: 30 }}>Loading your reading goal...</p>;
+    return (
+      <div className="reading-goal-loading">
+        <div className="goal-spinner" />
+        <p>Loading your reading goal...</p>
+      </div>
+    );
   }
 
-  const percentage = Math.min(
-    100,
-    Math.max(0, Number(goal.progress_percentage || 0))
-  );
+  const dailyTarget = Number(goal.daily_page_target || 0);
 
-  const completed = Number(goal.pages_read_today || 0);
-  const remaining = Math.max(
-    0,
-    Number(goal.target_pages || 0) - completed
-  );
+  const percentage =
+    dailyTarget > 0
+      ? Math.min(100, Math.round((pagesReadToday / dailyTarget) * 100))
+      : 0;
+
+  const remaining = Math.max(0, dailyTarget - pagesReadToday);
+
+  const today = new Date().toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 
   return (
-    <div style={styles.page}>
-      <h1 style={styles.heading}>Daily Reading Goal</h1>
-      <p style={styles.subtitle}>
-        Build a daily reading habit, one page at a time.
-      </p>
-
-      {error && <div style={styles.error}>{error}</div>}
-      {message && <div style={styles.success}>{message}</div>}
-
-      <div style={styles.mainCard}>
-        <div style={styles.icon}>
-          <Target size={32} />
+    <div className="reading-goal-page">
+      <div className="reading-goal-header">
+        <div>
+          <span className="goal-eyebrow">YOUR READING JOURNEY</span>
+          <h1>Daily Reading Goal</h1>
+          <p>Build a daily reading habit, one page at a time.</p>
         </div>
 
-        <h2>Today's Progress</h2>
-        <p style={styles.date}>
-          {new Date().toLocaleDateString("en-IN", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
-        </p>
-
-        <div style={styles.progressCircle}>
-          <div style={styles.progressValue}>{percentage}%</div>
-          <span>Completed</span>
-        </div>
-
-        <div style={styles.progressTrack}>
-          <div
-            style={{
-              ...styles.progressFill,
-              width: `${percentage}%`,
-            }}
+        <button
+          className="goal-refresh-btn"
+          onClick={() => loadGoal(true)}
+          disabled={refreshing || saving}
+          type="button"
+        >
+          <RefreshCw
+            size={17}
+            className={refreshing ? "spinning" : ""}
           />
+          {refreshing ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+
+      {error && (
+        <div className="goal-alert goal-alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div className="goal-alert goal-alert-success" role="status">
+          <CheckCircle size={18} />
+          {message}
+        </div>
+      )}
+
+      <section className="goal-progress-card">
+        <div className="goal-card-heading">
+          <div className="goal-heading-icon">
+            <Target size={25} />
+          </div>
+
+          <div>
+            <h2>Today's Progress</h2>
+            <p>{today}</p>
+          </div>
         </div>
 
-        <div style={styles.stats}>
-          <div>
-            <BookOpen size={21} color="#4f46e5" />
-            <h2>{completed}</h2>
-            <p>Pages read</p>
+        <div className="goal-progress-content">
+          <div
+            className="goal-progress-ring"
+            style={{
+              background: `conic-gradient(#4f46e5 ${percentage * 3.6}deg, #e9eaf5 0deg)`,
+            }}
+          >
+            <div className="goal-progress-ring-inner">
+              <strong>{percentage}%</strong>
+              <span>Completed</span>
+            </div>
           </div>
 
-          <div>
-            <Target size={21} color="#0891b2" />
-            <h2>{goal.target_pages}</h2>
-            <p>Daily target</p>
-          </div>
+          <div className="goal-progress-message">
+            <span className="goal-status-label">
+              <TrendingUp size={16} />
+              DAILY PERFORMANCE
+            </span>
 
-          <div>
-            <CheckCircle size={21} color="#16a34a" />
-            <h2>{remaining}</h2>
-            <p>Pages remaining</p>
+            <h3>
+              {remaining === 0
+                ? "Goal accomplished!"
+                : remaining <= 10
+                  ? "You're almost there!"
+                  : "Keep turning pages!"}
+            </h3>
+
+            <p>
+              You've read <strong>{pagesReadToday}</strong> out of{" "}
+              <strong>{dailyTarget}</strong> pages today.
+              {remaining > 0
+                ? ` Just ${remaining} more pages to reach your goal.`
+                : " You've completed your daily reading target."}
+            </p>
+
+            <div className="goal-progress-bar">
+              <div
+                className="goal-progress-bar-fill"
+                style={{ width: `${percentage}%` }}
+              />
+            </div>
+
+            <span className="goal-progress-caption">
+              {pagesReadToday} pages read · {remaining} remaining
+            </span>
           </div>
         </div>
 
         {remaining === 0 && (
-          <p style={styles.achieved}>
+          <div className="goal-achieved">
+            <CheckCircle size={19} />
             Congratulations! You've achieved today's reading goal!
-          </p>
+          </div>
         )}
-      </div>
+      </section>
 
-      <div style={styles.settingsCard}>
-        <h2>Update Daily Target</h2>
-        <p style={styles.subtitle}>
-          Choose how many pages you want to read every day.
-        </p>
+      <section className="goal-stats-grid">
+        <div className="goal-stat-card">
+          <div className="goal-stat-icon pages-icon">
+            <BookOpen size={22} />
+          </div>
+          <div>
+            <span>Pages Read</span>
+            <h3>{pagesReadToday}</h3>
+            <p>Today's reading</p>
+          </div>
+        </div>
 
-        <form onSubmit={saveGoal}>
-          <label style={styles.label}>Daily page target</label>
-          <input
-            type="number"
-            min="1"
-            max="10000"
-            required
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            style={styles.input}
-          />
+        <div className="goal-stat-card">
+          <div className="goal-stat-icon target-icon">
+            <Target size={22} />
+          </div>
+          <div>
+            <span>Daily Target</span>
+            <h3>{dailyTarget}</h3>
+            <p>Your daily goal</p>
+          </div>
+        </div>
 
-          <button disabled={saving} style={styles.button}>
-            <Save size={17} />
+        <div className="goal-stat-card">
+          <div className="goal-stat-icon remaining-icon">
+            <CheckCircle size={22} />
+          </div>
+          <div>
+            <span>Pages Remaining</span>
+            <h3>{remaining}</h3>
+            <p>To complete your goal</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="goal-settings-card">
+        <div className="goal-settings-heading">
+          <div className="goal-settings-icon">
+            <Target size={22} />
+          </div>
+          <div>
+            <h2>Update Daily Target</h2>
+            <p>Set a realistic target and stay consistent.</p>
+          </div>
+        </div>
+
+        <form onSubmit={saveGoal} className="goal-settings-form">
+          <div className="goal-input-group">
+            <label htmlFor="daily-page-target">
+              Daily page target
+            </label>
+
+            <input
+              id="daily-page-target"
+              type="number"
+              min="1"
+              max="10000"
+              required
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              disabled={saving}
+              placeholder="Enter number of pages"
+            />
+
+            <small>Choose between 1 and 10,000 pages per day.</small>
+          </div>
+
+          <button
+            type="submit"
+            className="goal-save-btn"
+            disabled={saving}
+          >
+            <Save size={18} />
             {saving ? "Saving..." : "Save Goal"}
           </button>
         </form>
-      </div>
+      </section>
     </div>
   );
 }
-
-const styles = {
-  page: { minHeight: "100vh", padding: 30, background: "#f8fafc" },
-  heading: { margin: 0, color: "#0f172a", fontSize: 28 },
-  subtitle: { color: "#64748b", marginTop: 8 },
-  mainCard: {
-    maxWidth: 750,
-    margin: "25px auto",
-    padding: 30,
-    textAlign: "center",
-    background: "white",
-    border: "1px solid #e2e8f0",
-    borderRadius: 14,
-  },
-  icon: {
-    display: "inline-flex",
-    padding: 15,
-    borderRadius: "50%",
-    color: "#4f46e5",
-    background: "#eef2ff",
-  },
-  date: { color: "#64748b" },
-  progressCircle: {
-    width: 150,
-    height: 150,
-    border: "9px solid #e0e7ff",
-    borderRadius: "50%",
-    margin: "25px auto",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "center",
-    alignItems: "center",
-    color: "#64748b",
-  },
-  progressValue: {
-    fontSize: 36,
-    fontWeight: 700,
-    color: "#4f46e5",
-  },
-  progressTrack: {
-    height: 12,
-    background: "#e2e8f0",
-    borderRadius: 20,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    background: "#4f46e5",
-    borderRadius: 20,
-    transition: "width 0.3s",
-  },
-  stats: {
-    display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
-    gap: 15,
-    marginTop: 30,
-  },
-  settingsCard: {
-    maxWidth: 750,
-    margin: "25px auto",
-    padding: 25,
-    background: "white",
-    border: "1px solid #e2e8f0",
-    borderRadius: 14,
-  },
-  label: {
-    display: "block",
-    marginBottom: 8,
-    fontWeight: 600,
-    color: "#334155",
-  },
-  input: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: 12,
-    border: "1px solid #cbd5e1",
-    borderRadius: 8,
-  },
-  button: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 15,
-    padding: "12px 18px",
-    background: "#4f46e5",
-    color: "white",
-    border: 0,
-    borderRadius: 8,
-    cursor: "pointer",
-  },
-  achieved: { color: "#15803d", fontWeight: 600, marginTop: 20 },
-  error: { background: "#fee2e2", color: "#b91c1c", padding: 12, borderRadius: 8 },
-  success: { background: "#dcfce7", color: "#166534", padding: 12, borderRadius: 8 },
-};
 
 export default ReadingGoal;

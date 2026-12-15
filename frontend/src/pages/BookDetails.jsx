@@ -1,33 +1,87 @@
 
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, Edit, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Edit,
+  Trash2,
+  Minus,
+  Plus,
+  Save,
+  RefreshCw,
+  Star,
+} from "lucide-react";
 import api from "../services/api";
+import "./BookDetails.css";
 
 function BookDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [book, setBook] = useState(null);
+  const [pageDraft, setPageDraft] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const loadBook = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get(`/books/${id}/`);
+      setBook(response.data);
+      setPageDraft(response.data.current_page);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Unable to load book details.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const loadBook = async () => {
-      try {
-        const response = await api.get(`/books/${id}/`);
-        setBook(response.data);
-      } catch (err) {
-        setError(
-          err.response?.data?.detail || "Unable to load book details."
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
     loadBook();
   }, [id]);
+
+  const updateDraft = (value) => {
+    const page = Math.max(
+      0,
+      Math.min(Number(value) || 0, book.total_pages)
+    );
+
+    setPageDraft(page);
+    setSuccess("");
+  };
+
+  const saveProgress = async () => {
+    if (!book || saving || pageDraft === book.current_page) return;
+
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      const response = await api.patch(`/books/${id}/`, {
+        current_page: pageDraft,
+      });
+
+      setBook(response.data);
+      setPageDraft(response.data.current_page);
+      setSuccess("Reading progress updated successfully.");
+    } catch (err) {
+      const data = err.response?.data;
+      setError(
+        data?.current_page?.[0] ||
+        data?.detail ||
+        "Unable to update reading progress."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const deleteBook = async () => {
     if (!window.confirm("Are you sure you want to delete this book?")) {
@@ -35,29 +89,42 @@ function BookDetails() {
     }
 
     try {
+      setDeleting(true);
+      setError("");
       await api.delete(`/books/${id}/`);
       navigate("/books");
     } catch (err) {
       setError(err.response?.data?.detail || "Unable to delete this book.");
+      setDeleting(false);
     }
   };
 
   if (loading) {
-    return <p style={{ padding: "30px" }}>Loading book details...</p>;
+    return (
+      <div className="book-details-loading">
+        <RefreshCw size={22} className="book-details-spinner" />
+        <p>Loading book details...</p>
+      </div>
+    );
   }
 
-  if (error || !book) {
+  if (error && !book) {
     return (
-      <div style={styles.page}>
-        <p style={styles.error}>{error || "Book not found."}</p>
-        <Link to="/books" style={styles.backLink}>
+      <div className="book-details-page">
+        <div className="book-details-error">{error}</div>
+        <Link to="/books" className="book-details-back">
           <ArrowLeft size={18} /> Back to Books
         </Link>
       </div>
     );
   }
 
-  const progress = Math.min(100, book.progress_percentage || 0);
+  if (!book) return null;
+
+  const progress = Math.min(
+    100,
+    Math.max(0, Number(book.progress_percentage) || 0)
+  );
 
   const statusLabels = {
     WANT_TO_READ: "Want to Read",
@@ -65,192 +132,205 @@ function BookDetails() {
     COMPLETED: "Completed",
   };
 
+  const hasChanges = pageDraft !== book.current_page;
+
   return (
-    <div style={styles.page}>
-      <Link to="/books" style={styles.backLink}>
-        <ArrowLeft size={18} /> Back to Books
+    <div className="book-details-page">
+      <Link to="/books" className="book-details-back">
+        <ArrowLeft size={18} />
+        Back to Books
       </Link>
 
-      <div style={styles.card}>
-        <div style={styles.coverSection}>
+      {error && <div className="book-details-error">{error}</div>}
+      {success && <div className="book-details-success">{success}</div>}
+
+      <div className="book-details-card">
+        <section className="book-details-cover-section">
           {book.cover_image ? (
             <img
               src={book.cover_image}
-              alt={book.title}
-              style={styles.cover}
+              alt={`${book.title} cover`}
+              className="book-details-cover"
             />
           ) : (
-            <div style={styles.placeholder}>
+            <div className="book-details-placeholder">
               <BookOpen size={65} />
               <span>No Cover Available</span>
             </div>
           )}
-        </div>
+        </section>
 
-        <div style={styles.content}>
-          <span style={styles.status}>
-            {statusLabels[book.status] || book.status}
-          </span>
+        <section className="book-details-content">
+          <div className="book-details-main-heading">
+            <span className={`book-details-status ${book.status?.toLowerCase()}`}>
+              {statusLabels[book.status] || book.status}
+            </span>
 
-          <h1 style={styles.title}>{book.title}</h1>
-          <p style={styles.author}>By {book.author}</p>
-
-          <div style={styles.details}>
-            <p><strong>ISBN:</strong> {book.isbn || "Not provided"}</p>
-            <p><strong>Total Pages:</strong> {book.total_pages}</p>
-            <p><strong>Current Page:</strong> {book.current_page}</p>
-            <p><strong>Pages Remaining:</strong> {book.pages_remaining}</p>
-            <p><strong>Rating:</strong> {book.rating ? `${book.rating}/5` : "Not rated"}</p>
-            <p>
-              <strong>Category:</strong>{" "}
-              {book.category_name || book.category?.name || "Uncategorized"}
-            </p>
+            <h1>{book.title}</h1>
+            <p className="book-details-author">By {book.author}</p>
           </div>
 
-          <div style={styles.progressSection}>
-            <div style={styles.progressHeading}>
-              <strong>Reading Progress</strong>
-              <strong>{progress}%</strong>
+          <div className="book-details-rating">
+            {book.rating ? (
+              <>
+                <Star size={17} fill="currentColor" />
+                <strong>{book.rating}/5</strong>
+                <span>Book rating</span>
+              </>
+            ) : (
+              <span>Not rated yet</span>
+            )}
+          </div>
+
+          <div className="book-details-information">
+            <div>
+              <span>ISBN</span>
+              <strong>{book.isbn || "Not provided"}</strong>
+            </div>
+            <div>
+              <span>Category</span>
+              <strong>
+                {book.category_name || book.category?.name || "Uncategorized"}
+              </strong>
+            </div>
+            <div>
+              <span>Total Pages</span>
+              <strong>{book.total_pages}</strong>
+            </div>
+            <div>
+              <span>Current Page</span>
+              <strong>{book.current_page}</strong>
+            </div>
+            <div>
+              <span>Pages Remaining</span>
+              <strong>{book.pages_remaining}</strong>
+            </div>
+          </div>
+
+          <section className="book-details-progress">
+            <div className="book-details-progress-heading">
+              <h3>Reading Progress</h3>
+              <strong>{progress.toFixed(1)}%</strong>
             </div>
 
-            <div style={styles.track}>
+            <div
+              className="book-details-progress-track"
+              role="progressbar"
+              aria-label="Reading progress"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
               <div
-                style={{ ...styles.fill, width: `${progress}%` }}
+                className="book-details-progress-fill"
+                style={{ width: `${progress}%` }}
               />
             </div>
-          </div>
 
-          <div style={styles.description}>
+            <p>
+              {book.current_page} of {book.total_pages} pages completed
+            </p>
+          </section>
+
+          <section className="book-details-quick-update">
+            <div className="book-details-section-heading">
+              <h3>Update Reading Progress</h3>
+              <p>Choose the page you have reached.</p>
+            </div>
+
+            <div className="book-details-page-controls">
+              <button
+                type="button"
+                className="book-details-counter"
+                disabled={pageDraft <= 0 || saving}
+                onClick={() => updateDraft(pageDraft - 1)}
+                aria-label="Decrease current page"
+              >
+                <Minus size={18} />
+              </button>
+
+              <div className="book-details-page-value">
+                <strong>{pageDraft}</strong>
+                <span>/ {book.total_pages} pages</span>
+              </div>
+
+              <button
+                type="button"
+                className="book-details-counter"
+                disabled={pageDraft >= book.total_pages || saving}
+                onClick={() => updateDraft(pageDraft + 1)}
+                aria-label="Increase current page"
+              >
+                <Plus size={18} />
+              </button>
+            </div>
+
+            <input
+              type="range"
+              min="0"
+              max={book.total_pages}
+              value={pageDraft}
+              disabled={saving}
+              onChange={(e) => updateDraft(e.target.value)}
+              className="book-details-slider"
+              aria-label="Current reading page"
+            />
+
+            <div className="book-details-slider-labels">
+              <span>Page 0</span>
+              <span>Page {book.total_pages}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={saveProgress}
+              disabled={!hasChanges || saving}
+              className="book-details-save-button"
+            >
+              {saving ? (
+                <RefreshCw size={17} className="book-details-spinner" />
+              ) : (
+                <Save size={17} />
+              )}
+              {saving ? "Saving..." : "Save Progress"}
+            </button>
+
+            {pageDraft === book.total_pages && (
+              <div className="book-details-completion-message">
+                <BookOpen size={17} />
+                <span>
+                  Your final page is selected. Saving will mark this book as
+                  Completed.
+                </span>
+              </div>
+            )}
+          </section>
+
+          <section className="book-details-description">
             <h3>Description</h3>
             <p>{book.description || "No description available."}</p>
-          </div>
+          </section>
 
-          <div style={styles.actions}>
-            <Link to={`/books/${id}/edit`} style={styles.editButton}>
-              <Edit size={17} /> Edit Book
+          <div className="book-details-actions">
+            <Link to={`/books/${id}/edit`} className="book-details-edit-button">
+              <Edit size={17} />
+              Edit Book
             </Link>
 
-            <button onClick={deleteBook} style={styles.deleteButton}>
-              <Trash2 size={17} /> Delete Book
+            <button
+              type="button"
+              onClick={deleteBook}
+              disabled={deleting}
+              className="book-details-delete-button"
+            >
+              <Trash2 size={17} />
+              {deleting ? "Deleting..." : "Delete Book"}
             </button>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: "100vh",
-    background: "#f8fafc",
-    padding: "30px",
-  },
-  backLink: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "7px",
-    color: "#4f46e5",
-    textDecoration: "none",
-    marginBottom: "20px",
-  },
-  card: {
-    maxWidth: "1000px",
-    margin: "0 auto",
-    background: "white",
-    border: "1px solid #e2e8f0",
-    borderRadius: "13px",
-    overflow: "hidden",
-    display: "grid",
-    gridTemplateColumns: "minmax(220px, 320px) 1fr",
-  },
-  coverSection: {
-    background: "#f1f5f9",
-    minHeight: "400px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "20px",
-  },
-  cover: {
-    width: "100%",
-    maxHeight: "430px",
-    objectFit: "contain",
-  },
-  placeholder: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "12px",
-    alignItems: "center",
-    color: "#94a3b8",
-  },
-  content: { padding: "30px" },
-  status: {
-    display: "inline-block",
-    background: "#eef2ff",
-    color: "#4338ca",
-    borderRadius: "20px",
-    padding: "6px 11px",
-    fontSize: "13px",
-  },
-  title: { color: "#0f172a", marginBottom: "5px" },
-  author: { color: "#64748b", marginTop: "0" },
-  details: {
-    marginTop: "25px",
-    color: "#475569",
-    lineHeight: "1.6",
-  },
-  progressSection: { marginTop: "25px" },
-  progressHeading: {
-    display: "flex",
-    justifyContent: "space-between",
-    marginBottom: "10px",
-    color: "#334155",
-  },
-  track: {
-    height: "10px",
-    background: "#e2e8f0",
-    borderRadius: "10px",
-    overflow: "hidden",
-  },
-  fill: {
-    height: "100%",
-    background: "#4f46e5",
-    borderRadius: "10px",
-  },
-  description: {
-    marginTop: "25px",
-    color: "#475569",
-    lineHeight: "1.6",
-  },
-  actions: {
-    display: "flex",
-    gap: "12px",
-    flexWrap: "wrap",
-    marginTop: "25px",
-  },
-  editButton: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "7px",
-    background: "#4f46e5",
-    color: "white",
-    padding: "11px 15px",
-    borderRadius: "7px",
-    textDecoration: "none",
-  },
-  deleteButton: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "7px",
-    background: "#fee2e2",
-    color: "#b91c1c",
-    border: "none",
-    padding: "11px 15px",
-    borderRadius: "7px",
-    cursor: "pointer",
-  },
-  error: { color: "#dc2626" },
-};
 
 export default BookDetails;

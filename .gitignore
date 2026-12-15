@@ -26,3 +26,5 @@ dist/
 .idea/
 .env.txt
 backend/media/
+# Database backups
+backups/

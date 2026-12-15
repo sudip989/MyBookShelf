@@ -102,3 +102,49 @@ class CategoryAPITests(APITestCase):
             response.status_code,
             status.HTTP_401_UNAUTHORIZED
         )
+
+    def test_user_cannot_update_another_users_category(self):
+        create_response = self.client.post(
+            self.url,
+            {"name": "Programming"},
+            format="json"
+        )
+
+        category_id = create_response.data["id"]
+
+        another_user = User.objects.create_user(
+            username="updatecategory",
+            email="updatecategory@example.com",
+            password="TestPassword123!"
+        )
+
+        self.client.force_authenticate(user=another_user)
+
+        response = self.client.patch(
+            f"{self.url}{category_id}/",
+            {"name": "Hacked Category"},
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_cannot_delete_another_users_category(self):
+        create_response = self.client.post(
+            self.url,
+            {"name": "Programming"},
+            format="json"
+        )
+
+        category_id = create_response.data["id"]
+
+        another_user = User.objects.create_user(
+            username="deletecategory",
+            email="deletecategory@example.com",
+            password="TestPassword123!"
+        )
+
+        self.client.force_authenticate(user=another_user)
+
+        response = self.client.delete(f"{self.url}{category_id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
