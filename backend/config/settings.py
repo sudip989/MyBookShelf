@@ -1,4 +1,5 @@
 
+from datetime import timedelta
 import cloudinary
 from pathlib import Path
 from decouple import config
@@ -158,6 +159,16 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 5,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
+
+
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": False,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
 
 # CORS
 CORS_ALLOWED_ORIGINS = [
