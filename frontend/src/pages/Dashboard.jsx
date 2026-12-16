@@ -45,7 +45,7 @@ function Dashboard() {
       console.error("Dashboard error:", err);
       setError(
         err.response?.data?.detail ||
-        "Unable to load dashboard. Please try again."
+          "Unable to load dashboard. Please try again."
       );
     } finally {
       setLoading(false);
@@ -92,30 +92,30 @@ function Dashboard() {
     {
       title: "Total Books",
       value: books.total_books ?? 0,
-      icon: <BookOpen size={24} />,
-      color: "#4f46e5",
-      background: "#eef2ff",
+      icon: BookOpen,
+      color: "#243B53",
+      background: "#EAF0F5",
     },
     {
       title: "Currently Reading",
       value: books.currently_reading ?? 0,
-      icon: <BookMarked size={24} />,
-      color: "#d97706",
-      background: "#fffbeb",
+      icon: BookMarked,
+      color: "#B7791F",
+      background: "#FFF7E6",
     },
     {
       title: "Completed Books",
       value: books.completed_books ?? 0,
-      icon: <BookCheck size={24} />,
-      color: "#059669",
-      background: "#ecfdf5",
+      icon: BookCheck,
+      color: "#3D8B75",
+      background: "#EAF4F0",
     },
     {
       title: "Want to Read",
       value: books.want_to_read ?? 0,
-      icon: <BookPlus size={24} />,
-      color: "#7c3aed",
-      background: "#f5f3ff",
+      icon: BookPlus,
+      color: "#64748B",
+      background: "#F1F5F9",
     },
   ];
 
@@ -138,9 +138,9 @@ function Dashboard() {
       <header className="dashboard-header">
         <div>
           <p className="dashboard-eyebrow">YOUR PERSONAL LIBRARY</p>
-          <h1>MyBookShelf Dashboard</h1>
+          <h1>Welcome to MyBookShelf</h1>
           <p className="dashboard-subtitle">
-            Welcome to your personal reading space.
+            Keep track of your books and celebrate your reading progress.
           </p>
         </div>
 
@@ -165,24 +165,28 @@ function Dashboard() {
       )}
 
       <section className="dashboard-stats-grid">
-        {statistics.map((item) => (
-          <div className="dashboard-stat-card" key={item.title}>
-            <div
-              className="dashboard-stat-icon"
-              style={{
-                color: item.color,
-                background: item.background,
-              }}
-            >
-              {item.icon}
-            </div>
+        {statistics.map((item) => {
+          const Icon = item.icon;
 
-            <div className="dashboard-stat-info">
-              <p>{item.title}</p>
-              <h2>{item.value}</h2>
+          return (
+            <div className="dashboard-stat-card" key={item.title}>
+              <div
+                className="dashboard-stat-icon"
+                style={{
+                  color: item.color,
+                  background: item.background,
+                }}
+              >
+                <Icon size={23} />
+              </div>
+
+              <div className="dashboard-stat-info">
+                <p>{item.title}</p>
+                <h2>{item.value}</h2>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       <section className="dashboard-middle-grid">
@@ -271,32 +275,33 @@ function Dashboard() {
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#e2e8f0"
+                    stroke="#E2E8F0"
                   />
                   <XAxis
                     dataKey="month"
-                    tick={{ fill: "#64748b", fontSize: 12 }}
+                    tick={{ fill: "#64748B", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fill: "#64748b", fontSize: 12 }}
+                    tick={{ fill: "#64748B", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
-                    cursor={{ fill: "#eef2ff" }}
+                    cursor={{ fill: "#EAF4F0" }}
                     contentStyle={{
-                      borderRadius: "9px",
-                      border: "1px solid #e2e8f0",
+                      borderRadius: "10px",
+                      border: "1px solid #E2E8F0",
+                      boxShadow: "0 4px 12px rgba(15,23,42,0.06)",
                     }}
                   />
                   <Bar
                     dataKey="pages_read"
                     name="Pages Read"
-                    fill="#4f46e5"
-                    radius={[5, 5, 0, 0]}
+                    fill="#3D8B75"
+                    radius={[6, 6, 0, 0]}
                     maxBarSize={45}
                   />
                 </BarChart>

@@ -35,40 +35,58 @@ function Sidebar({ mobileOpen, onNavigate }) {
   return (
     <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
       <div className="sidebar-brand">
-        <Library size={27} />
-        <span>MyBookShelf</span>
+        <div className="sidebar-brand-icon">
+          <Library size={23} strokeWidth={2.2} />
+        </div>
+
+        <div className="sidebar-brand-text">
+          <span className="sidebar-brand-name">MyBookShelf</span>
+          <span className="sidebar-brand-caption">YOUR PERSONAL LIBRARY</span>
+        </div>
 
         <button
           className="sidebar-close"
           onClick={onNavigate}
           aria-label="Close navigation"
         >
-          <X size={22} />
+          <X size={21} />
         </button>
       </div>
 
-      <p className="sidebar-section">MENU</p>
+      <div className="sidebar-menu">
+        <p className="sidebar-section">MAIN MENU</p>
 
-      <nav className="sidebar-nav">
-        {links.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `sidebar-link ${isActive ? "sidebar-link-active" : ""}`
-            }
-          >
-            <Icon size={19} />
-            <span>{label}</span>
-          </NavLink>
-        ))}
-      </nav>
+        <nav className="sidebar-nav">
+          {links.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={onNavigate}
+              className={({ isActive }) =>
+                `sidebar-link ${isActive ? "sidebar-link-active" : ""}`
+              }
+            >
+              <Icon size={19} strokeWidth={1.9} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      </div>
 
-      <button className="sidebar-logout" onClick={handleLogout}>
-        <LogOut size={19} />
-        <span>Logout</span>
-      </button>
+      <div className="sidebar-bottom">
+        <div className="sidebar-library-note">
+          <BookOpen size={19} />
+          <div>
+            <strong>Keep reading!</strong>
+            <span>Every page is progress.</span>
+          </div>
+        </div>
+
+        <button className="sidebar-logout" onClick={handleLogout}>
+          <LogOut size={19} />
+          <span>Logout</span>
+        </button>
+      </div>
     </aside>
   );
 }

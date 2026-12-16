@@ -4,6 +4,8 @@ from .models import User
 
 
 class RegisterSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(read_only=True)
+
     password = serializers.CharField(
         write_only=True,
         required=True,
@@ -21,7 +23,11 @@ class RegisterSerializer(serializers.ModelSerializer):
             "password"
         ]
 
+    def validate_email(self, value):
+        return value.strip().lower()
+
     def create(self, validated_data):
+        validated_data["username"] = validated_data["email"]
         return User.objects.create_user(**validated_data)
 
 

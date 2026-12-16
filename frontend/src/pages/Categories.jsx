@@ -9,6 +9,7 @@ import {
   Search,
   RefreshCw,
   Layers,
+  Library,
 } from "lucide-react";
 import api from "../services/api";
 import "./Categories.css";
@@ -47,7 +48,8 @@ function Categories() {
       );
     } catch (err) {
       setError(
-        err.response?.data?.detail || "Unable to load categories."
+        err.response?.data?.detail ||
+          "Unable to load categories. Please try again."
       );
     } finally {
       setLoading(false);
@@ -114,7 +116,11 @@ function Categories() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this category?")) {
+    if (
+      !window.confirm(
+        "Are you sure you want to delete this category?"
+      )
+    ) {
       return;
     }
 
@@ -129,7 +135,8 @@ function Categories() {
       );
     } catch (err) {
       setError(
-        err.response?.data?.detail || "Unable to delete category."
+        err.response?.data?.detail ||
+          "Unable to delete category."
       );
     } finally {
       setDeletingId(null);
@@ -139,24 +146,28 @@ function Categories() {
   const filteredCategories = categories.filter((category) =>
     `${category.name} ${category.description || ""}`
       .toLowerCase()
-      .includes(search.toLowerCase())
+      .includes(search.trim().toLowerCase())
   );
 
   return (
     <div className="categories-page">
       <div className="categories-header">
         <div>
-          <span className="categories-eyebrow">YOUR LIBRARY</span>
+          <span className="categories-eyebrow">
+            YOUR PERSONAL LIBRARY
+          </span>
           <h1>Categories</h1>
-          <p>Organize your books into meaningful groups.</p>
+          <p>
+            Organize your books into meaningful collections.
+          </p>
         </div>
 
         <div className="categories-header-actions">
           <button
+            type="button"
             className="category-refresh-button"
             onClick={() => loadCategories(true)}
             disabled={loading || refreshing}
-            title="Refresh categories"
           >
             <RefreshCw
               size={17}
@@ -166,6 +177,7 @@ function Categories() {
           </button>
 
           <button
+            type="button"
             className="category-add-button"
             onClick={() => {
               resetForm();
@@ -181,7 +193,11 @@ function Categories() {
       {error && (
         <div className="categories-error">
           <span>{error}</span>
-          <button onClick={() => setError("")} aria-label="Close error">
+          <button
+            type="button"
+            onClick={() => setError("")}
+            aria-label="Close error"
+          >
             <X size={17} />
           </button>
         </div>
@@ -189,11 +205,12 @@ function Categories() {
 
       <div className="category-summary">
         <div className="category-summary-icon">
-          <Layers size={22} />
+          <Layers size={23} />
         </div>
         <div>
           <span>Total Categories</span>
           <strong>{categories.length}</strong>
+          <p>Collections in your library</p>
         </div>
       </div>
 
@@ -201,18 +218,23 @@ function Categories() {
         <div className="category-form-card">
           <div className="category-form-header">
             <div>
-              <h2>{editingId ? "Edit Category" : "Create Category"}</h2>
+              <span className="category-form-eyebrow">
+                CATEGORY DETAILS
+              </span>
+              <h2>
+                {editingId ? "Edit Category" : "Create Category"}
+              </h2>
               <p>
                 {editingId
-                  ? "Update your category details."
-                  : "Add a new category to organize your books."}
+                  ? "Update your category information."
+                  : "Create a collection to organize your books."}
               </p>
             </div>
 
             <button
+              type="button"
               className="category-close-button"
               onClick={resetForm}
-              type="button"
               aria-label="Close form"
             >
               <X size={20} />
@@ -221,7 +243,9 @@ function Categories() {
 
           <form onSubmit={handleSubmit}>
             <div className="category-form-group">
-              <label htmlFor="category-name">Category Name *</label>
+              <label htmlFor="category-name">
+                Category Name <span>*</span>
+              </label>
               <input
                 id="category-name"
                 type="text"
@@ -239,7 +263,9 @@ function Categories() {
             </div>
 
             <div className="category-form-group">
-              <label htmlFor="category-description">Description</label>
+              <label htmlFor="category-description">
+                Description
+              </label>
               <textarea
                 id="category-description"
                 value={form.description}
@@ -250,7 +276,7 @@ function Categories() {
                   }))
                 }
                 rows={4}
-                placeholder="Describe this category..."
+                placeholder="Describe what kind of books belong here..."
               />
             </div>
 
@@ -282,11 +308,11 @@ function Categories() {
 
       <div className="categories-toolbar">
         <div>
-          <h2>Your Categories</h2>
+          <h2>Your Collections</h2>
           <p>
             {categories.length}{" "}
-            {categories.length === 1 ? "category" : "categories"} in your
-            library
+            {categories.length === 1 ? "category" : "categories"} in
+            your library
           </p>
         </div>
 
@@ -298,8 +324,10 @@ function Categories() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+
           {search && (
             <button
+              type="button"
               onClick={() => setSearch("")}
               aria-label="Clear search"
             >
@@ -311,8 +339,8 @@ function Categories() {
 
       {loading ? (
         <div className="categories-loading">
-          <div className="category-spinner" />
-          <p>Loading categories...</p>
+          <RefreshCw size={29} className="spinning" />
+          <p>Loading your categories...</p>
         </div>
       ) : categories.length === 0 ? (
         <div className="categories-empty">
@@ -320,8 +348,11 @@ function Categories() {
             <FolderOpen size={35} />
           </div>
           <h3>No categories yet</h3>
-          <p>Create your first category to organize your library.</p>
+          <p>
+            Create your first category to organize your library.
+          </p>
           <button
+            type="button"
             className="category-add-button"
             onClick={() => setShowForm(true)}
           >
@@ -331,10 +362,13 @@ function Categories() {
         </div>
       ) : filteredCategories.length === 0 ? (
         <div className="categories-empty">
-          <Search size={35} />
+          <div className="categories-empty-icon">
+            <Search size={32} />
+          </div>
           <h3>No matching categories</h3>
-          <p>Try searching with a different category name.</p>
+          <p>Try another search term.</p>
           <button
+            type="button"
             className="category-cancel-button"
             onClick={() => setSearch("")}
           >
@@ -343,43 +377,56 @@ function Categories() {
         </div>
       ) : (
         <div className="categories-grid">
-          {filteredCategories.map((category) => (
-            <div className="category-card" key={category.id}>
+          {filteredCategories.map((category, index) => (
+            <article className="category-card" key={category.id}>
               <div className="category-card-top">
                 <div className="category-card-icon">
                   <FolderOpen size={25} />
                 </div>
-
-                <span className="category-card-id">
-                  #{category.id}
+                <span className="category-card-number">
+                  COLLECTION {String(index + 1).padStart(2, "0")}
                 </span>
               </div>
 
               <h3>{category.name}</h3>
 
               <p className="category-card-description">
-                {category.description || "No description provided."}
+                {category.description ||
+                  "No description provided for this collection."}
               </p>
 
               <div className="category-card-footer">
-                <button
-                  className="category-edit-button"
-                  onClick={() => handleEdit(category)}
-                >
-                  <Pencil size={15} />
-                  Edit
-                </button>
+                <span className="category-card-id">
+                  <Library size={14} />
+                  ID #{category.id}
+                </span>
 
-                <button
-                  className="category-delete-button"
-                  onClick={() => handleDelete(category.id)}
-                  disabled={deletingId === category.id}
-                >
-                  <Trash2 size={15} />
-                  {deletingId === category.id ? "Deleting..." : "Delete"}
-                </button>
+                <div className="category-card-actions">
+                  <button
+                    type="button"
+                    className="category-edit-button"
+                    onClick={() => handleEdit(category)}
+                    title="Edit category"
+                  >
+                    <Pencil size={15} />
+                    Edit
+                  </button>
+
+                  <button
+                    type="button"
+                    className="category-delete-button"
+                    onClick={() => handleDelete(category.id)}
+                    disabled={deletingId === category.id}
+                    title="Delete category"
+                  >
+                    <Trash2 size={15} />
+                    {deletingId === category.id
+                      ? "Deleting..."
+                      : "Delete"}
+                  </button>
+                </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
