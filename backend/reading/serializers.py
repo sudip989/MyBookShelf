@@ -61,9 +61,16 @@ class ReadingSessionSerializer(serializers.ModelSerializer):
                 "pages_read": "Pages read must be greater than zero."
             })
 
-        if duration_minutes <= 0:
+        is_auto_generated_session = (
+            self.instance is not None
+            and self.instance.duration_minutes == 0
+        )
+
+        if duration_minutes < 0 or (
+            duration_minutes == 0 and not is_auto_generated_session
+        ):
             raise serializers.ValidationError({
-                "duration_minutes": "Duration must be greater than zero."
+                "duration_minutes": "Duration must be greater than zero for manual sessions."
             })
 
         if book:

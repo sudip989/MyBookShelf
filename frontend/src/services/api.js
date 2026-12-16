@@ -1,40 +1,26 @@
 
 import axios from "axios";
 
-const BASE_URL = "https://mybookshelf-4pn2.onrender.com/api/v1";
+const BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://127.0.0.1:8000/api/v1";
 
 const api = axios.create({
   baseURL: BASE_URL,
 });
 
-const refreshApi = axios.create({
-  baseURL: BASE_URL,
-});
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("access_token");
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("access_token");
-
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-
-  return config;
-});
-
-let isRefreshing = false;
-let failedQueue = [];
-
-const processQueue = (error, token = null) => {
-  failedQueue.forEach((request) => {
-    if (error) {
-      request.reject(error);
-    } else {
-      request.resolve(token);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
-  });
 
-  failedQueue = [];
-};
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
 api.interceptors.response.use(
   (response) => response,
@@ -42,65 +28,42 @@ api.interceptors.response.use(
     const originalRequest = error.config;
 
     if (
-      error.response?.status !== 401 ||
-      !originalRequest ||
-      originalRequest._retry ||
-      originalRequest.url?.includes("/auth/token/") ||
-      originalRequest.url?.includes("/auth/register/")
+      error.response?.status === 401 &&
+      !originalRequest._retry
     ) {
-      return Promise.reject(error);
-    }
+      originalRequest._retry = true;
 
-    const refreshToken = localStorage.getItem("refresh_token");
+      const refreshToken = localStorage.getItem("refresh_token");
 
-    if (!refreshToken) {
-      localStorage.removeItem("access_token");
-      window.location.href = "/login";
-      return Promise.reject(error);
-    }
+      if (refreshToken) {
+        try {
+          const response = await axios.post(
+            `${BASE_URL}/token/refresh/`,
+            {
+              refresh: refreshToken,
+            }
+          );
 
-    if (isRefreshing) {
-      return new Promise((resolve, reject) => {
-        failedQueue.push({ resolve, reject });
-      }).then((newToken) => {
-        originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        return api(originalRequest);
-      });
-    }
+          const newAccessToken = response.data.access;
 
-    originalRequest._retry = true;
-    isRefreshing = true;
+          localStorage.setItem("access_token", newAccessToken);
 
-    try {
-      const response = await refreshApi.post("/auth/token/refresh/", {
-        refresh: refreshToken,
-      });
+          originalRequest.headers.Authorization =
+            `Bearer ${newAccessToken}`;
 
-      const newAccessToken = response.data.access;
+          return api(originalRequest);
+        } catch (refreshError) {
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("refresh_token");
 
-      localStorage.setItem("access_token", newAccessToken);
+          window.location.href = "/login";
 
-      if (response.data.refresh) {
-        localStorage.setItem("refresh_token", response.data.refresh);
+          return Promise.reject(refreshError);
+        }
       }
-
-      processQueue(null, newAccessToken);
-
-      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-
-      return api(originalRequest);
-    } catch (refreshError) {
-      processQueue(refreshError);
-
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("refresh_token");
-
-      window.location.href = "/login";
-
-      return Promise.reject(refreshError);
-    } finally {
-      isRefreshing = false;
     }
+
+    return Promise.reject(error);
   }
 );
 
